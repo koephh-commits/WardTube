@@ -1,0 +1,1 @@
+Fixed: a false "Crash report" (KILLED: LOW MEMORY) no longer appears after downloads finish. Only a kill during a real download is reported, now with memory details.

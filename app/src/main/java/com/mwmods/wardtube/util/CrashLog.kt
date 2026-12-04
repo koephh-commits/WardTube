@@ -116,9 +116,14 @@ object CrashLog {
                     it.reason == ApplicationExitInfo.REASON_CRASH ||
                     it.reason == ApplicationExitInfo.REASON_ANR ||
                     (it.processName.endsWith(":download") && (
-                        it.reason == ApplicationExitInfo.REASON_SIGNALED ||
-                        it.reason == ApplicationExitInfo.REASON_LOW_MEMORY ||
-                        it.reason == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE))
+                        it.reason == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE ||
+                        // Killed by the system: a failure only when the process was really working. A download always
+                        // runs as a foreground service (importance < SERVICE); an idle process that is left over after
+                        // the downloads ended is "cached", and the system reaps those whenever memory runs short (Xiaomi
+                        // does it often). That is normal, nothing was lost: it must not show a crash report.
+                        ((it.reason == ApplicationExitInfo.REASON_SIGNALED ||
+                            it.reason == ApplicationExitInfo.REASON_LOW_MEMORY) &&
+                            it.importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE)))
                     )
             } ?: return null
             val reason = when (bad.reason) {
@@ -136,6 +141,10 @@ object CrashLog {
                 append(reason).append("\nProcess: ").append(bad.processName)
                 append("\nStatus/signal: ").append(bad.status)
                 append("\nDescription: ").append(bad.description ?: "-")
+                // What the process was doing and how much memory it held when it died (helps to tell a real kill from
+                // an idle one, and a heavy download from a light one). Sizes are in MB.
+                append("\nImportance: ").append(bad.importance)
+                append("\nMemory: rss=").append(bad.rss / 1024).append(" MB, pss=").append(bad.pss / 1024).append(" MB")
             }
         }.getOrNull()
     }

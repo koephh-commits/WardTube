@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.6.181
+- Fixed: **a false "Crash report" (KILLED: LOW MEMORY, process `:download`) appeared when the app was opened, although nothing had failed**
+  (`util/CrashLog.kt`, `app/build.gradle.kts`).
+  - **Before:** when a download finished, the download service stopped but its process stayed in the background, idle. The system reaps idle
+    processes whenever memory runs short (Xiaomi does it often). `CrashLog` read that kill (`REASON_LOW_MEMORY` / `REASON_SIGNALED`) as a crash of
+    the download engine and showed the report on the next start, while the app worked as if nothing had happened.
+  - **Now:** a kill of the download process is reported only when the process was **really working** (importance below `IMPORTANCE_SERVICE`: a
+    download always runs as a foreground service). A kill of an idle (cached) process is ignored. Native crashes, ANRs, crashes and a failed start
+    of the download process are still reported as before.
+  - **Added to the report:** the process's `Importance` and its memory (`rss` / `pss`, in MB) when it died, so a real kill during a download shows how
+    heavy the download was.
+  - **Tried:** the patch was read against the structure of the condition (brackets and the two paths). **Not tried:** the Kotlin side is not compiled
+    here (no Android SDK) and nothing was tried on a phone. To check: let a download finish, wait until the system reaps the idle process, open the
+    app: no report should appear.
+
 ## 2.6.180
 - Fixed: **searching while a video plays made the video stop and start again from its first second** (`assets/wardtube/wardtube.js`,
   `MainActivity.kt`, `player/PlayerHost.kt`, `util/UrlUtils.kt`, `app/build.gradle.kts`).
