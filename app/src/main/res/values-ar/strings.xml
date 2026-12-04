@@ -393,6 +393,7 @@
     <string name="subsEmptyContinue">لا توجد فيديوهات لمتابعة مشاهدتها</string>
     <string name="subsLoadError">تعذّر تحميل الفيديوهات</string>
     <string name="subsRetry">إعادة المحاولة</string>
+    <string name="subsChannelsPartial">قُرئت %1$d قناة فقط من اشتراكاتك (%2$s). ستُعاد المحاولة بعد دقائق.</string>
     <string name="subsAllTitle">كلّ الاشتراكات</string>
     <string name="subsManage">إدارة</string>
     <string name="subsManageHint">فتح صفحة يوتيوب لإدارة اشتراكاتك</string>

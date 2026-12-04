@@ -1,0 +1,1 @@
+Fixed: a subscribed channel missing from the Subscriptions screen. The list is read to its end with retries, an incomplete reading is no longer kept for an hour, and the list title shows how many channels were read.

@@ -252,6 +252,8 @@ class SubsScreen(
     private val panelSearchRow = LinearLayout(context)
     private val panelSearchClear = ImageView(context)
     private lateinit var panelColumn: LinearLayout
+    /** The title of the list of every subscription; it carries the number of channels read. */
+    private var panelTitle: TextView? = null
     private val panelList = RecyclerView(context)
     private val panelEmpty = TextView(context)
     private val panelAdapter = PanelAdapter()
@@ -661,8 +663,15 @@ class SubsScreen(
         val sameOrder = list.size == channels.size && list.indices.all { list[it].id == channels[it].id }
         channels = list
         newIds = fresh
+        panelTitle?.text = allTitle()
         refreshStrip(sameOrder)
         if (panel.visibility == View.VISIBLE) panelAdapter.refilter()
+    }
+
+    /** "All subscriptions (n)": the number lets the person compare the list with YouTube's own. */
+    private fun allTitle(): String {
+        val base = context.getString(R.string.subsAllTitle)
+        return if (channels.isEmpty()) base else "$base (${channels.size})"
     }
 
     fun setSelected(channel: SubsChannel?) {
@@ -855,7 +864,8 @@ class SubsScreen(
         back.setOnClickListener { closeChannels() }
         bar.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
         val title = TextView(context)
-        title.text = context.getString(R.string.subsAllTitle)
+        panelTitle = title
+        title.text = allTitle()
         title.textSize = 20f
         title.typeface = Typeface.DEFAULT_BOLD
         title.setTextColor(palette.text)

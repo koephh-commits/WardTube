@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.6.182
+- Fixed: **a channel the person is subscribed to (it shows in YouTube's own list) was missing from the Subscriptions screen**
+  (`subs/SubsRepository.kt`, `subs/SubsController.kt`, `subs/SubsScreen.kt`, `res/values*/strings.xml`, `app/build.gradle.kts`).
+  - **Before:** the list is read from YouTube's `feed/channels` page: the first part, then the rest through continuation requests. Three things
+    could cut the list without a word: (1) at most **12** continuation pages were read, so a channel far down a long list was never reached;
+    (2) **one** failed page (a slow network, a busy server) ended the reading there, with no second try; (3) the **short list was then kept for an
+    hour** and replaced the one that was complete before.
+  - **Now:** up to 60 pages (and 90 seconds); a page that fails is asked for again twice before giving up; a reading that stops early is **not
+    trusted**: the channels it did not reach stay in the list (at the end), the list is read again after 5 minutes instead of an hour, and a
+    message says how many channels were read and why it stopped (the same text goes to the report if the person sends it).
+  - **Added:** the title of the list of every subscription shows the number of channels read, **"All subscriptions (n)"**, so it can be compared
+    with YouTube's own list.
+  - **Not covered:** if the reading ends normally (no message) and a channel is still missing, the cause is not the limit but the way that
+    channel appears in YouTube's page; the number in the title and the message then tell which case it is.
+  - **Tried:** the code was read against the old one (a failed page, the page limit, a page with nothing new, the merge of an early stop).
+    **Not tried:** the Kotlin side is not compiled here (no Android SDK) and nothing was tried on a phone or against live YouTube.
+
 ## 2.6.181
 - Fixed: **a false "Crash report" (KILLED: LOW MEMORY, process `:download`) appeared when the app was opened, although nothing had failed**
   (`util/CrashLog.kt`, `app/build.gradle.kts`).

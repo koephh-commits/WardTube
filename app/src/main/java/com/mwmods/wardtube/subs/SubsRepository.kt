@@ -42,7 +42,9 @@ object SubsRepository {
     private const val RSS = "$SITE/feeds/videos.xml?channel_id="
     private const val TIMEOUT_MS = 12_000
     private const val MAX_PAGE_BYTES = 8 * 1024 * 1024
-    private const val MAX_CONTINUATIONS = 12
+    /** Pages of the channels list asked for after the first one (a few dozen channels each), and the time they may take. */
+    private const val MAX_CONTINUATIONS = 60
+    private const val CHANNELS_MAX_MS = 90_000L
 
     /** The desktop page has a plain, well known layout; the phone's page keeps its data in other shapes. */
     private const val USER_AGENT =
@@ -77,33 +79,74 @@ object SubsRepository {
 
     // ---- The channels ----
 
+    /**
+     * What a reading of the channels produced. [complete] is false when the reading stopped before the end of the list
+     * (a page that kept failing, the page or time limit, a page that brought nothing new): the list is then only the
+     * first part of the subscriptions. [note] says how it went, in a few words.
+     */
+    class ChannelsRead(val channels: List<SubsChannel>, val complete: Boolean, val note: String)
+
     /** The channels of the signed-in account. Throws [Failure] when the page has none, other exceptions when offline. */
-    fun fetchChannels(cookie: String): List<SubsChannel> {
+    fun fetchChannels(cookie: String): ChannelsRead {
         val html = httpGet(CHANNELS_PAGE, cookie, "en")
         val data = initialData(html) ?: throw Failure("no page data")
         val found = LinkedHashMap<String, SubsChannel>()
         val tokens = ArrayList<String>()
         collect(data, found, tokens)
 
-        // The page holds only the first part of a long list; the rest comes through continuation requests (best effort).
+        // The page holds only the first part of a long list; the rest comes through continuation requests.
         val apiKey = API_KEY.find(html)?.groupValues?.get(1)
         val context = objectAfter(html, "\"INNERTUBE_CONTEXT\"")
         var token = tokens.lastOrNull()
         var rounds = 0
-        while (token != null && apiKey != null && context != null && rounds < MAX_CONTINUATIONS) {
-            rounds++
-            val more = try {
-                browseContinuation(apiKey, context, token, cookie)
-            } catch (e: Exception) {
-                null
+        var stalled = 0
+        // Why the reading ended before the end of the list ("" when it reached the end).
+        var stop = ""
+        val deadline = System.currentTimeMillis() + CHANNELS_MAX_MS
+        while (token != null) {
+            if (apiKey == null || context == null) {
+                stop = "no api key"
+                break
             }
-            if (more == null) break
+            if (rounds >= MAX_CONTINUATIONS) {
+                stop = "page limit"
+                break
+            }
+            if (System.currentTimeMillis() > deadline) {
+                stop = "time limit"
+                break
+            }
+            rounds++
+            // A page that fails is asked for again (a bad moment of the network, a busy server) before giving up: one
+            // failed page used to cut the list there without a word, and the short list was kept for an hour.
+            var more: JSONObject? = null
+            var lastError = ""
+            for (attempt in 0 until 3) {
+                try {
+                    more = browseContinuation(apiKey, context, token, cookie)
+                    break
+                } catch (e: Exception) {
+                    lastError = e.message ?: e.javaClass.simpleName
+                    if (attempt < 2) runCatching { Thread.sleep(400L * (attempt + 1)) }
+                }
+            }
+            if (more == null) {
+                stop = "page $rounds failed: $lastError"
+                break
+            }
+            val before = found.size
             val next = ArrayList<String>()
             collect(more, found, next)
+            stalled = if (found.size == before) stalled + 1 else 0
             token = next.lastOrNull()
+            if (token != null && stalled >= 2) {
+                stop = "no new channels after $rounds pages"
+                break
+            }
         }
         if (found.isEmpty()) throw Failure("no channels")
-        return found.values.toList()
+        val note = "${found.size} channels, ${rounds + 1} pages" + if (stop.isEmpty()) "" else ", stopped: $stop"
+        return ChannelsRead(found.values.toList(), stop.isEmpty(), note)
     }
 
     /** Collects every channel (an object with a `channelId`, a title and a picture) and every continuation token. */

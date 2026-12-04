@@ -1265,23 +1265,27 @@ class SubsController(
     private fun refreshChannels(cookie: String) {
         channelsLoading = true
         pool.execute {
-            var list: List<SubsChannel>? = null
+            var read: SubsRepository.ChannelsRead? = null
             var error: Exception? = null
             try {
-                list = SubsRepository.fetchChannels(cookie)
+                read = SubsRepository.fetchChannels(cookie)
             } catch (e: Exception) {
                 error = e
             }
-            val found = list
+            val result = read
             val failure = error
-            main.post { onChannels(found, failure) }
+            main.post { onChannels(result, failure) }
         }
     }
 
-    private fun onChannels(found: List<SubsChannel>?, failure: Exception?) {
+    private fun onChannels(read: SubsRepository.ChannelsRead?, failure: Exception?) {
         channelsLoading = false
         if (released) return
-        if (found != null) {
+        if (read != null) {
+            // A reading that stopped early holds only the first part of the list: the channels it did not reach stay
+            // (at the end) instead of vanishing, and the list is read again soon instead of in an hour.
+            val got = read.channels.map { it.id }.toHashSet()
+            val found = if (read.complete) read.channels else read.channels + channels.filter { it.id !in got }
             val changed = found.map { it.id } != channels.map { it.id }
             setChannelList(found)
             val keep = found.map { it.id }.toHashSet()
@@ -1289,7 +1293,14 @@ class SubsController(
             channelShorts.keys.retainAll(keep)
             channelStreams.keys.retainAll(keep)
             channelPosts.keys.retainAll(keep)
-            channelsAt = System.currentTimeMillis()
+            val now = System.currentTimeMillis()
+            channelsAt = if (read.complete) now else now - CHANNELS_STALE_MS + CHANNELS_RETRY_MS
+            if (!read.complete) {
+                Toast.makeText(
+                    activity, activity.getString(R.string.subsChannelsPartial, read.channels.size, read.note),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
             save()
             if (onSubsPage) show()
             if ((changed || feed.isEmpty()) && !feedLoading) refreshFeed()
@@ -2059,6 +2070,9 @@ class SubsController(
     private companion object {
         const val FEED_STALE_MS = 5 * 60 * 1000L
         const val CHANNELS_STALE_MS = 60 * 60 * 1000L
+
+        /** After a reading of the channels that stopped early, the next one comes this soon. */
+        const val CHANNELS_RETRY_MS = 5 * 60 * 1000L
         const val CHANNEL_STALE_MS = 10 * 60 * 1000L
         const val RETRY_MS = 60 * 1000L
 

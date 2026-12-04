@@ -387,6 +387,7 @@
     <string name="subsEmptyContinue">No videos to continue</string>
     <string name="subsLoadError">Couldn\'t load videos</string>
     <string name="subsRetry">Try again</string>
+    <string name="subsChannelsPartial">Only %1$d subscriptions could be read (%2$s). Trying again in a few minutes.</string>
     <string name="subsAllTitle">All subscriptions</string>
     <string name="subsManage">Manage</string>
     <string name="subsManageHint">Open YouTube\'s page to manage your subscriptions</string>
