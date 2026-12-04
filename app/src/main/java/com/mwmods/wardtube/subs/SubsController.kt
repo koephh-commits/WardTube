@@ -1320,7 +1320,7 @@ class SubsController(
             warn(failure.message ?: "?")
         }
         // Otherwise the phone is offline: what is shown stays.
-        if (found == null) screen?.setRefreshing(false)
+        if (read == null) screen?.setRefreshing(false)
     }
 
     // ---- Loading the feed ----

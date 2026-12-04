@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.183
+- Fixed: **the build of 2.6.182 did not compile** (`subs/SubsController.kt`, `app/build.gradle.kts`).
+  - **Before:** in `onChannels` the last line, which stops the pull-to-refresh spinner when the phone is offline, still used the old name of
+    the result (`found`), which 2.6.182 had moved inside the `if` block: `Unresolved reference 'found'`. 2.6.182 was never released.
+  - **Now:** the line uses `read == null` (the same meaning: no list arrived). Everything else is as described in 2.6.182 below.
+
 ## 2.6.182
 - Fixed: **a channel the person is subscribed to (it shows in YouTube's own list) was missing from the Subscriptions screen**
   (`subs/SubsRepository.kt`, `subs/SubsController.kt`, `subs/SubsScreen.kt`, `res/values*/strings.xml`, `app/build.gradle.kts`).
