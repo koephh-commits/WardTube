@@ -63,6 +63,7 @@ import androidx.media3.ui.PlayerView
 import com.google.common.util.concurrent.ListenableFuture
 import com.mwmods.wardtube.Prefs
 import com.mwmods.wardtube.R
+import com.mwmods.wardtube.ui.SleepTimerButton
 import com.mwmods.wardtube.ui.ThumbnailLoader
 import java.io.File
 import java.security.MessageDigest
@@ -109,6 +110,9 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var pipButton: View
     private lateinit var queueButton: View
     private lateinit var audioOnlyButton: ImageButton
+
+    /** The moon on the title bar: the sleep timer (the same one as the Library's), with the time left beside it. */
+    private lateinit var sleepButton: SleepTimerButton
 
     /** The "rotate screen" button in the controller's row of buttons; null if the controller has no such row. */
     private var rotateButton: ImageButton? = null
@@ -243,6 +247,9 @@ class PlayerActivity : AppCompatActivity() {
         pipButton = findViewById(R.id.playerPip)
         queueButton = findViewById(R.id.playerQueue)
         audioOnlyButton = findViewById(R.id.playerAudioOnly)
+        sleepButton = SleepTimerButton(this, findViewById(R.id.playerSleep)) { message ->
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        }
 
         findViewById<ImageButton>(R.id.playerBack).setOnClickListener { finish() }
         queueButton.setOnClickListener { controller?.let { queueSheet.show(it) } }
@@ -981,11 +988,13 @@ class PlayerActivity : AppCompatActivity() {
         super.onStart()
         if (lyricsView.visibility == View.VISIBLE) startTick()
         updateKeepAwake()
+        sleepButton.start() // the time left counts again (the timer went on while the screen was away)
     }
 
     override fun onStop() {
         super.onStop()
         stopTick()
+        sleepButton.stop()
         // Not on the screen any more (home, another app): the flag is taken off here, and set again when the screen returns (onStart).
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // The small window was closed: a video stops, as it does everywhere. Music is never stopped by leaving.

@@ -117,7 +117,7 @@ class PlaybackService : Service() {
                 } else {
                     if (pausedSince == 0L) pausedSince = SystemClock.elapsedRealtime()
                     if (SystemClock.elapsedRealtime() - pausedSince > MAX_PAUSED_MS) {
-                        SleepTimer.cancel() // paused for a long time: nothing left for the timer to stop
+                        SleepTimer.cancelIfIdle() // paused for a long time: nothing left for the timer to stop (unless the Library plays)
                         stopSelf()
                         return@queryState
                     }
@@ -170,7 +170,7 @@ class PlaybackService : Service() {
             ACTION_PREV -> skip(next = false)
             ACTION_STOP -> {
                 PlayerController.pause()
-                SleepTimer.cancel() // the user stopped playback: the timer is no longer needed
+                SleepTimer.cancelIfIdle() // the user stopped playback: the timer is no longer needed (unless the Library plays)
                 stopSelf()
                 return START_NOT_STICKY
             }

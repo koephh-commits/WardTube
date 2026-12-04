@@ -1,5 +1,49 @@
 # Changelog
 
+## 2.6.187
+- Changed: **"More" in the side menu opens the settings inside the side menu itself, not in the sheet that fills the screen**
+  (`ui/SideMenu.kt`, `ui/MenuController.kt`, `MainActivity.kt`, `res/layout/activity_main.xml`, `res/layout/view_menu_banner.xml`,
+  `res/layout/view_menu_quick_row.xml`, `res/layout/bottom_sheet_menu.xml`, `app/build.gradle.kts`).
+  - **Before:** the "More" row of the side menu closed the drawer and opened the three-dots sheet, which rises over almost the whole screen. That
+    sheet is made for the bottom bar's three-dots button.
+  - **Now:** the drawer turns to a second page in the same place (the same width, a short fade): a back row ("More" with an arrow), then the three
+    quick actions (refresh, share, voice search) and the settings in their groups, with the same cards, colored icons, pills and switches as the
+    sheet. The back row, the back button and closing the drawer (a tap outside, a swipe) bring the rows back; the drawer always opens on the rows.
+    **The sheet now opens only from the three-dots button of the bottom bar, in the normal mode.**
+  - **How the rows act:** as in the sheet. A row that does something (update the engine, sleep timer, theme, About, update filters, set as home)
+    closes the drawer first, then acts. The switches stay in place so the change is seen. The "More" page is built each time it opens, so it shows
+    the settings as they are now, and the sleep timer's remaining time is refreshed every second while it shows.
+  - **Two things worth knowing:** turning the "Side menu" switch **off** from this page closes the drawer at once (the bottom bar is back and the
+    drawer is gone with the mode); and when the app turns into the picture-in-picture window the open "More" page closes, as the sheet did.
+  - **The look of the side menu itself:** the same gradient banner as the sheet on top (the badge, the name, the version in a pill), the rows in
+    one rounded card with thin lines between them (as the groups of the sheet), and an arrow at the end of "More" to show that a page is behind it.
+    The rows keep their colors, and the download row is still dimmed while there is nothing to download.
+  - **Code:** the banner and the quick actions row are now layouts shared by the sheet and the drawer (`view_menu_banner`, `view_menu_quick_row`);
+    `MenuController.fillContent` builds the groups for either one (the sheet through `showMenuSheet`, the drawer through `showEmbedded`).
+  - **Tried:** all 157 XML files parsed without error; every id the code reads exists in a layout, every `<include>` points at a layout that
+    exists, and the brackets of the two Kotlin files are balanced. **Not tried:** the Kotlin side is not compiled here (no Android SDK) and nothing
+    was seen on a phone. Worth a look there: the width of the "More" page (the drawer is 288dp, so the long lines under the switches wrap to
+    several lines), and the back button from the "More" page.
+
+## 2.6.186
+- Improved: **the look of the three-dots menu** (`ui/MenuController.kt`, `res/layout/bottom_sheet_menu.xml`, `res/layout/item_menu_card.xml`,
+  `res/layout/item_menu_section.xml`, `res/drawable/bg_menu_*.xml`, `res/values*/colors.xml`, `app/build.gradle.kts`). Only the look changed:
+  every row, switch and action does what it did in 2.6.185.
+  - **Banner on top:** the app's badge, name and version are now on a rounded banner in the gradient of the launcher icon (white text, a glass-like
+    badge, the version in a small pill and a big faint headphones icon behind). Before it was a plain row of text.
+  - **Switches in the color of their group:** a switch that is on takes the accent of its group (blue, purple, amber, teal, red), the same as its
+    icon and its title, instead of the one color of the whole app; a switch that is off is a quiet gray. It is easy to see at a glance what is on.
+  - **Values as pills:** the value at the end of a row (the chosen theme, the sleep time left) sits in a small rounded pill of the group's color.
+  - **Group titles:** a small dot of the group's color before each title, and a little more space between the letters.
+  - **Cards:** a hairline edge (`menuStroke`, light in day mode and dark mode alike) and rounder corners (20dp) on the group cards and the three quick
+    actions, so they stand out from the sheet in day mode, where the card and the sheet were almost the same color.
+  - **Not changed:** the rows' layout (`item_menu_row.xml`) and the shared drawables are as they were, so the other sheets that use them (the side
+    menu, the video sheet, the player chooser, the download dialogs) look the same.
+  - **Tried:** all 155 XML files of the app were parsed (no error), and every name the new code and layouts use (`bg_menu_header`, `bg_menu_logo_badge`,
+    `bg_menu_chip`, `bg_menu_value`, `bg_menu_dot`, `menuStroke`, `menuSwitchThumbOff`, `menuSwitchTrackOff`) exists in both day and night resources.
+    **Not tried:** the Kotlin side is not compiled here (no Android SDK) and nothing was seen on a phone. The two things most worth a look on the phone:
+    the colors of the switches (they are set by code on top of the Material switch) and the version pill in the banner when the version is long.
+
 ## 2.6.185
 - Fixed: **Google refused to sign the person in inside WardTube** ("This browser or app may not be secure"), while LiTube can
   (`util/UrlUtils.kt`, `web/WardTubeWebViewClient.kt`, `app/build.gradle.kts`).

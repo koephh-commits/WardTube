@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The title of a group of settings in the three-dots menu (its color is the group's accent, set in code). -->
+<!-- The title of a group of settings in the three-dots menu (its color and the dot before it are the group's accent, set in code). -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/menuSectionTitle"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:drawablePadding="8dp"
+    android:gravity="center_vertical"
+    android:letterSpacing="0.03"
     android:paddingStart="28dp"
     android:paddingTop="20dp"
     android:paddingEnd="28dp"

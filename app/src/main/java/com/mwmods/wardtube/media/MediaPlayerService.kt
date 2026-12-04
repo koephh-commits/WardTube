@@ -114,5 +114,28 @@ class MediaPlayerService : MediaSessionService() {
                 if (playerRef === player && player.playWhenReady) player.pause()
             }
         }
+
+        /**
+         * True while the built-in player plays (or waits for data to go on playing): the sleep timer then has something to
+         * stop. Main thread only, like every call on the player.
+         */
+        val isPlaying: Boolean
+            get() {
+                val player = playerRef ?: return false
+                return player.playWhenReady &&
+                    player.playbackState != Player.STATE_IDLE &&
+                    player.playbackState != Player.STATE_ENDED
+            }
+
+        /**
+         * The sleep timer ran out: pauses the built-in player (the play button, the notification or a headset start it again).
+         * Returns true when it was playing, so the timer can tell the person that something was stopped. Main thread only.
+         */
+        fun pauseForSleepTimer(): Boolean {
+            val player = playerRef ?: return false
+            if (!isPlaying) return false
+            player.pause()
+            return true
+        }
     }
 }

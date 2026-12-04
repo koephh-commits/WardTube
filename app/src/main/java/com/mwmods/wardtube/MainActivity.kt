@@ -336,7 +336,7 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
-                    sideMenu.isOpen() -> sideMenu.close()
+                    sideMenu.isOpen() -> sideMenu.back()
                     isFullscreen -> exitFullscreen()
                     playerHost.mode == PlayerHost.Mode.EXPANDED -> playerHost.minimize()
                     // The Subscriptions screen's list of every channel is open: back closes it (the page stays).
@@ -1597,17 +1597,7 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
         val now = android.os.SystemClock.elapsedRealtime()
         if (!force && SleepTimer.isActive && !menuController.isOverflowShowing() && now - lastSleepUpdate < 10_000L) return
         lastSleepUpdate = now
-        val left = SleepTimer.remainingSeconds
-        if (!SleepTimer.isActive || left <= 0) {
-            menuController.setSleepLabel(null)
-            return
-        }
-        val h = left / 3600
-        val m = (left % 3600) / 60
-        val sec = left % 60
-        val time = if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, sec)
-        else String.format(java.util.Locale.US, "%02d:%02d", m, sec)
-        menuController.setSleepLabel(time)
+        menuController.setSleepLabel(SleepTimer.remainingLabel)
     }
 
     // ---- Lifecycle ----
@@ -1715,8 +1705,9 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
     override fun onDestroy() {
         WebMedia.unregister(this)
         unregisterPipReceiver()
-        // Leaving the app for real (not a rebuild for a theme change) cancels the timer.
-        if (isFinishing && !recreating) SleepTimer.cancel()
+        // Leaving the app for real (not a rebuild for a theme change) cancels the timer, unless the Library's player
+        // goes on in the background: the timer is still needed to stop it.
+        if (isFinishing && !recreating) SleepTimer.cancelIfIdle()
         if (::adBlocker.isInitialized) adBlocker.removeOnFiltersChanged(filtersListener)
         if (::playerHost.isInitialized) playerHost.close()
         if (::subs.isInitialized) subs.release()

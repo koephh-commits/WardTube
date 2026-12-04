@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The three quick actions (refresh, share, voice search) at the top of the three-dots menu, in the sheet and in the side menu. The id comes from the <include>. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp">
+
+    <LinearLayout
+        android:id="@+id/quickRefresh"
+        style="@style/MenuQuickAction">
+
+        <ImageView
+            android:id="@+id/quickRefreshIcon"
+            style="@style/MenuQuickIcon"
+            android:src="@drawable/ic_refresh_24dp" />
+
+        <TextView
+            style="@style/MenuQuickLabel"
+            android:text="@string/refresh" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/quickShare"
+        style="@style/MenuQuickAction">
+
+        <ImageView
+            android:id="@+id/quickShareIcon"
+            style="@style/MenuQuickIcon"
+            android:src="@drawable/ic_share_24dp" />
+
+        <TextView
+            style="@style/MenuQuickLabel"
+            android:text="@string/share" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/quickVoice"
+        style="@style/MenuQuickAction">
+
+        <ImageView
+            android:id="@+id/quickVoiceIcon"
+            style="@style/MenuQuickIcon"
+            android:src="@drawable/ic_mic_white_24dp" />
+
+        <TextView
+            style="@style/MenuQuickLabel"
+            android:text="@string/voiceSearch" />
+    </LinearLayout>
+</LinearLayout>

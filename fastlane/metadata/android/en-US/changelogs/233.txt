@@ -1,0 +1,1 @@
+Changed: "More" in the side menu now opens the settings inside the side menu, with a back row, instead of a sheet over the whole screen. The side menu has the same new banner and rounded card as the three-dots menu.

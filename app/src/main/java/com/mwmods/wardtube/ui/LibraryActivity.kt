@@ -113,6 +113,9 @@ class LibraryActivity : AppCompatActivity() {
     private lateinit var searchField: TextInputEditText
     private lateinit var selectionBar: View
     private lateinit var miniPlayer: MiniPlayerBar
+
+    /** The moon on the toolbar: the sleep timer (the same one as the main menu's), with the time left beside it. */
+    private lateinit var sleepButton: SleepTimerButton
     private lateinit var shareSelected: TextView
     private lateinit var deleteSelected: TextView
 
@@ -280,6 +283,8 @@ class LibraryActivity : AppCompatActivity() {
             }
         }
         updateAllFilesMenu()
+        // The moon is the menu item's own view (see menu_library.xml): the toolbar does not report taps on it, it handles them.
+        sleepButton = SleepTimerButton(this, toolbar.menu.findItem(R.id.action_sleep_timer).actionView!!, ::toast)
         onBackPressedDispatcher.addCallback(this, searchBackCallback)
         onBackPressedDispatcher.addCallback(this, selectionBackCallback)
 
@@ -385,6 +390,13 @@ class LibraryActivity : AppCompatActivity() {
         // A download may have finished while the screen was in the background.
         updateAllFilesMenu()
         if (loadedOnce) loadFiles(showSpinner = false)
+        // The sleep timer may have been started, changed or finished while the screen was away: the button counts again.
+        sleepButton.start()
+    }
+
+    override fun onPause() {
+        sleepButton.stop()
+        super.onPause()
     }
 
     // ---- "All files access" (Android 11+) ----

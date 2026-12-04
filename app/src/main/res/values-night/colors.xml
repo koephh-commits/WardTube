@@ -21,6 +21,9 @@
     <color name="menuAccentRed">#FF6B61</color>
     <color name="menuAccentGray">#90A4AE</color>
     <color name="menuCard">#262626</color>
+    <color name="menuStroke">#1FFFFFFF</color>
+    <color name="menuSwitchThumbOff">#B0B0B5</color>
+    <color name="menuSwitchTrackOff">#6B6B70</color>
     <color name="playerRecommendedBg">#33201F</color>
     <color name="menuHandle">#55FFFFFF</color>
 </resources>

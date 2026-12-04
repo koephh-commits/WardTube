@@ -1,0 +1,1 @@
+Improved: the look of the three-dots menu. A gradient banner with the app and its version on top, switches in the color of their group, values in small pills, and softer cards with a hairline edge.

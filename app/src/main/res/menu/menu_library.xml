@@ -7,6 +7,13 @@
         android:icon="@drawable/ic_search_24dp"
         android:title="@string/librarySearch"
         app:showAsAction="always" />
+    <!-- The sleep timer: a moon that shows the time left while a timer runs (view_sleep_button.xml, run by SleepTimerButton).
+         It is the same timer as the main menu's, and stops the music of the built-in player as well as the page's video. -->
+    <item
+        android:id="@+id/action_sleep_timer"
+        android:title="@string/sleepTimer"
+        app:actionLayout="@layout/view_sleep_button"
+        app:showAsAction="always" />
     <!-- Another way into the multi-select mode besides a long press (the title flips while it is on). -->
     <item
         android:id="@+id/action_multi_select"

@@ -6,14 +6,12 @@ package com.mwmods.wardtube.ui
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
-import android.text.InputType
 import android.text.TextUtils
 import android.view.HapticFeedbackConstants
 import android.view.MenuItem
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.webkit.WebView
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,7 +31,6 @@ import com.google.android.material.switchmaterial.SwitchMaterial
 import com.mwmods.wardtube.Prefs
 import com.mwmods.wardtube.R
 import com.mwmods.wardtube.adblock.AdBlocker
-import com.mwmods.wardtube.player.SleepTimer
 import com.mwmods.wardtube.util.CookieHelper
 import com.mwmods.wardtube.util.PlaylistLinks
 import com.mwmods.wardtube.download.Downloader
@@ -48,7 +45,7 @@ import com.mwmods.wardtube.web.WebTargets
  * search microphone the rest of the time (never an empty gap), and the three-dots button. All six slots stay in
  * the bar at all times so the buttons never jump sideways. The last button opens a
  * sheet: the app's
- * badge and version, a row of quick actions (refresh, share, voice search), then the settings in titled groups
+ * banner (badge and version), a row of quick actions (refresh, share, voice search), then the settings in titled groups
  * (downloads, playback, display, browsing, ads), each group one rounded card whose rows have a tinted icon in the
  * group's color, and "About" at the end. See [showMenuSheet].
  *
@@ -155,12 +152,13 @@ class MenuController(
     private fun slotIcon(@DrawableRes res: Int, alpha: Int): Drawable? =
         AppCompatResources.getDrawable(activity, res)?.mutate()?.also { it.alpha = alpha }
 
-    /** True while the three-dots menu is open (the sleep time is then refreshed every second). */
-    fun isOverflowShowing(): Boolean = sheet?.isShowing == true
+    /** True while the three-dots menu is open, as the sheet or as the side menu's "More" page (the sleep time is then refreshed every second). */
+    fun isOverflowShowing(): Boolean = sheet?.isShowing == true || embedded
 
     /** Closes the three-dots menu if it is open (the app is turning into the small picture-in-picture window). */
     fun dismissSheet() {
         sheet?.dismiss()
+        if (embedded) closeEmbedded?.invoke()
     }
 
     /** The sleep timer line of the menu shows the remaining time under its name while a timer runs. */
@@ -204,20 +202,22 @@ class MenuController(
     private var groupAccent = 0
     private var groupRows = 0
 
+    /** What a row does first, to close the sheet or the side menu that shows it (set by [fillContent]). */
+    private var closeMenu: () -> Unit = {}
+
     /** The parts of the open sheet that slide in one after the other when it opens. */
     private val entrance = ArrayList<View>()
 
     /**
-     * The badge on top, quick actions, then the settings by purpose, one card per group. Every row closes the sheet
+     * The banner on top, quick actions, then the settings by purpose, one card per group. Every row closes the sheet
      * before it acts (a dialog, a message or another screen follows), except the switches, which stay open so the
-     * change is seen at once.
+     * change is seen at once. This is the menu of the normal mode (the bottom bar's three-dots button); in the side
+     * menu mode the same content is shown inside the drawer, see [showEmbedded].
      */
     private fun showMenuSheet() {
         if (sheet?.isShowing == true) return
         // The remaining sleep time is only refreshed now and then while the menu is closed; bring it up to date.
         onSleepTimerChanged()
-        group = null
-        groupRows = 0
         entrance.clear()
 
         val content = activity.layoutInflater.inflate(R.layout.bottom_sheet_menu, null)
@@ -238,6 +238,50 @@ class MenuController(
         entrance += content.findViewById<View>(R.id.menuHeader)
         entrance += content.findViewById<View>(R.id.menuQuickRow)
         showValue(content.findViewById<TextView>(R.id.menuHeaderVersion), appVersionLabel())
+
+        fillContent(content, list) { sheet?.dismiss() }
+
+        playEntrance(dialog)
+        dialog.show()
+    }
+
+    /** True while the settings are shown inside the side menu's "More" page (see [showEmbedded]). */
+    private var embedded = false
+
+    /** Closes the side menu at once; given by [SideMenu], used when the app turns into the picture-in-picture window. */
+    var closeEmbedded: (() -> Unit)? = null
+
+    /**
+     * The side menu mode's "More" page: the same quick actions and groups of settings as the sheet, built into the
+     * drawer's own page [page] (it holds the quick actions row and the list, see activity_main.xml) instead of a sheet
+     * that opens over the whole screen. [close] closes the drawer; a row calls it before it acts, as the sheet's rows
+     * close the sheet. Built again every time the page is opened, so it shows the settings as they are now.
+     */
+    fun showEmbedded(page: View, close: () -> Unit) {
+        onSleepTimerChanged()
+        val list = page.findViewById<LinearLayout>(R.id.menuList)
+        list.removeAllViews()
+        fillContent(page, list, close)
+        entrance.clear() // only the sheet animates its parts in
+        embedded = true
+    }
+
+    /** The "More" page of the side menu was left (back, or the drawer closed): its changing lines are let go. */
+    fun hideEmbedded() {
+        if (!embedded) return
+        embedded = false
+        sleepValue = null
+        adBlockValue = null
+    }
+
+    /**
+     * Fills [list] with the groups of settings and sets up the quick actions found in [content] (the sheet's or the
+     * side menu's page). [close] is what a row does first to close whatever shows the menu.
+     */
+    private fun fillContent(content: View, list: LinearLayout, close: () -> Unit) {
+        group = null
+        groupRows = 0
+        closeMenu = close
 
         setUpQuickAction(content, R.id.quickRefresh, R.id.quickRefreshIcon, R.color.menuAccentTeal) {
             targets.current.reload()
@@ -344,9 +388,6 @@ class MenuController(
 
         addSection(list, null, R.color.menuAccentGray)
         addRow(R.string.about, R.drawable.ic_menu_info, chevron = true) { AboutSheet.show(activity) }
-
-        playEntrance(dialog)
-        dialog.show()
     }
 
     /** One of the quick actions on top: its badge takes the [accent] color, a tap closes the sheet and runs [onClick]. */
@@ -359,7 +400,7 @@ class MenuController(
     ) {
         paintTile(content.findViewById<ImageView>(iconId), ContextCompat.getColor(activity, accent))
         content.findViewById<View>(tileId).setOnClickListener {
-            sheet?.dismiss()
+            closeMenu()
             onClick()
         }
     }
@@ -396,6 +437,10 @@ class MenuController(
             val text = activity.layoutInflater.inflate(R.layout.item_menu_section, list, false) as TextView
             text.setText(title)
             text.setTextColor(groupAccent)
+            AppCompatResources.getDrawable(activity, R.drawable.bg_menu_dot)?.mutate()?.let { dot ->
+                dot.setTint(groupAccent)
+                text.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
+            }
             list.addView(text)
             entrance += text
         }
@@ -436,11 +481,11 @@ class MenuController(
     ): TextView {
         val row = inflateRow(title, icon)
         val valueView = row.findViewById<TextView>(R.id.menuRowValue)
-        valueView.setTextColor(groupAccent)
+        styleValueChip(valueView)
         showValue(valueView, value)
         if (chevron) row.findViewById<View>(R.id.menuRowChevron).visibility = View.VISIBLE
         row.setOnClickListener {
-            sheet?.dismiss()
+            closeMenu()
             onClick()
         }
         return valueView
@@ -460,6 +505,7 @@ class MenuController(
         val row = inflateRow(title, icon)
         val second = row.findViewById<TextView>(R.id.menuRowSubtitle)
         val switch = row.findViewById<SwitchMaterial>(R.id.menuRowSwitch)
+        tintSwitch(switch)
         switch.visibility = View.VISIBLE
         switch.isChecked = checked
         showValue(second, subtitle(checked))
@@ -472,6 +518,33 @@ class MenuController(
         }
         return second
     }
+
+    /** The value of a row (the chosen theme, the sleep time left) as a small pill: the group's accent on a soft fill of it. */
+    private fun styleValueChip(view: TextView) {
+        view.setTextColor(groupAccent)
+        view.textSize = 13f
+        view.setBackgroundResource(R.drawable.bg_menu_value)
+        view.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(groupAccent, TILE_ALPHA))
+        val across = dp(10)
+        val down = dp(4)
+        view.setPadding(across, down, across, down)
+    }
+
+    /** A switch in the group's accent when it is on (thumb and track), a quiet gray when it is off. */
+    private fun tintSwitch(switch: SwitchMaterial) {
+        val on = intArrayOf(android.R.attr.state_checked)
+        val states = arrayOf(on, intArrayOf())
+        switch.thumbTintList = ColorStateList(
+            states,
+            intArrayOf(groupAccent, ContextCompat.getColor(activity, R.color.menuSwitchThumbOff))
+        )
+        switch.trackTintList = ColorStateList(
+            states,
+            intArrayOf(groupAccent, ContextCompat.getColor(activity, R.color.menuSwitchTrackOff))
+        )
+    }
+
+    private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density).toInt()
 
     /** Tints a row's or quick action's badge: a soft fill of [color] behind the icon, which is [color] itself. */
     private fun paintTile(icon: ImageView, color: Int) {
@@ -519,85 +592,12 @@ class MenuController(
         }
     }
 
-    fun showSleepTimerDialog() {
-        val minutes = intArrayOf(15, 30, 45, 60, 90, 120)
-        val labels = mutableListOf<String>()
-        val active = SleepTimer.isActive
-        if (active) labels += activity.getString(R.string.sleepTimerOff)
-        minutes.forEach { labels += activity.getString(R.string.sleepTimerMinutes, it) }
-        labels += activity.getString(R.string.sleepCustom)
-        val title = if (active) activity.getString(R.string.sleepTimerLeft, SleepTimer.remainingMinutes)
-        else activity.getString(R.string.sleepTimer)
-        AlertDialog.Builder(activity)
-            .setTitle(title)
-            .setItems(labels.toTypedArray()) { _, which ->
-                val index = if (active) which - 1 else which
-                when {
-                    index < 0 -> {
-                        SleepTimer.cancel()
-                        onSleepTimerChanged()
-                        Snackbar.make(snackbarAnchor, R.string.sleepTimerCanceled, Snackbar.LENGTH_SHORT).show()
-                    }
-                    index < minutes.size -> startSleepTimer(minutes[index])
-                    else -> showCustomSleepDialog()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun startSleepTimer(totalMinutes: Int) {
-        SleepTimer.start(activity, totalMinutes)
-        onSleepTimerChanged()
-        Snackbar.make(
-            snackbarAnchor,
-            activity.getString(R.string.sleepTimerSet, totalMinutes),
-            Snackbar.LENGTH_SHORT
-        ).show()
-    }
-
-    /** Lets the user type any time, in hours and minutes. */
-    private fun showCustomSleepDialog() {
-        val density = activity.resources.displayMetrics.density
-        fun field(hint: Int) = EditText(activity).apply {
-            setHint(hint)
-            inputType = InputType.TYPE_CLASS_NUMBER
-            filters = arrayOf(android.text.InputFilter.LengthFilter(3))
-            gravity = android.view.Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { marginStart = (6 * density).toInt(); marginEnd = (6 * density).toInt() }
-        }
-        val hours = field(R.string.sleepHours)
-        val mins = field(R.string.sleepMinutesField)
-        val row = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            val pad = (20 * density).toInt()
-            setPadding(pad, (8 * density).toInt(), pad, 0)
-            addView(hours)
-            addView(mins)
-        }
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(R.string.sleepCustomTitle)
-            .setView(row)
-            .setPositiveButton(android.R.string.ok, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val h = hours.text.toString().toIntOrNull() ?: 0
-                val m = mins.text.toString().toIntOrNull() ?: 0
-                val total = h * 60 + m
-                if (total < 1 || total > SleepTimer.MAX_MINUTES) {
-                    Snackbar.make(snackbarAnchor, R.string.sleepInvalid, Snackbar.LENGTH_SHORT).show()
-                } else {
-                    dialog.dismiss()
-                    startSleepTimer(total)
-                }
-            }
-            hours.requestFocus()
-        }
-        dialog.show()
-    }
+    /** The sleep timer's dialog is shared with the Library (see [SleepTimerDialog]); here its messages go to the snackbar. */
+    fun showSleepTimerDialog() = SleepTimerDialog.show(
+        activity,
+        notify = { message -> Snackbar.make(snackbarAnchor, message, Snackbar.LENGTH_SHORT).show() },
+        onChanged = onSleepTimerChanged,
+    )
 
     private fun showThemeDialog() {
         val labels = themeLabels()

@@ -81,6 +81,12 @@
             android:textColor="#FFFFFF"
             android:textSize="16sp" />
 
+        <!-- The sleep timer: the same one as the Library's and the main menu's, with the time left beside the moon while it
+             runs (SleepTimerButton). It stops the music (or video) of this player when the time is up. -->
+        <include
+            android:id="@+id/playerSleep"
+            layout="@layout/view_sleep_button" />
+
         <!-- Plays a video as sound only (no picture, keeps going in the background); shown by PlayerActivity only while the
              file in play has a picture track. Its look (headphones / video camera, tinted when on) is set in code. -->
         <ImageButton

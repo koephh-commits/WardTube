@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.GravityCompat
+import androidx.core.widget.NestedScrollView
 import androidx.drawerlayout.widget.DrawerLayout
 import com.mwmods.wardtube.R
 
@@ -26,7 +27,10 @@ import com.mwmods.wardtube.R
  * done twice in code. The two buttons that change with the state of the app follow it through
  * [MenuController.onSlotsChanged]: the first row is the voice search microphone, or the minimize arrow while a video
  * is full screen; the download row is dimmed (still tappable, as in the bar) while there is nothing to download. The
- * last row opens the three-dots sheet, which is where the mode is switched back.
+ * last row, "More", does not open the three-dots sheet over the whole screen: it turns the drawer itself to a second
+ * page with the same quick actions and settings ([MenuController.showEmbedded]), where the mode is switched back. The
+ * back row of that page, the back button and closing the drawer all bring the first page back ([back]). The sheet is
+ * only for the normal mode, whose bottom bar has the three-dots button.
  *
  * [setActive] switches the whole drawer on or off. While it is off the drawer is not even in the layout and cannot be
  * pulled out by dragging from the edge.
@@ -43,9 +47,13 @@ class SideMenu(
 
     private val entries = ArrayList<Entry>()
 
+    /** The two pages of the drawer: the rows, and the "More" page with the settings. */
+    private val mainPage = drawer.findViewById<View>(R.id.sideMainPage)
+    private val morePage = drawer.findViewById<View>(R.id.sideMorePage)
+
     init {
         val list = drawer.findViewById<LinearLayout>(R.id.sideDrawerList)
-        drawer.findViewById<TextView>(R.id.sideDrawerVersion).apply {
+        mainPage.findViewById<TextView>(R.id.menuHeaderVersion).apply {
             val version = menu.appVersionLabel()
             if (version != null) {
                 text = version
@@ -61,6 +69,48 @@ class SideMenu(
         addEntry(list, R.id.action_more, R.color.menuAccentGray)
         refresh()
         menu.onSlotsChanged = { refresh() }
+
+        drawer.findViewById<View>(R.id.sideMoreBack).setOnClickListener { showMain() }
+        menu.closeEmbedded = { close(animate = false) }
+        // However the drawer closes (a tap on the page, a swipe, a row that acts), it comes back on its first page.
+        drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerClosed(drawerView: View) {
+                showMain()
+            }
+        })
+    }
+
+    /** The "More" page is showing instead of the rows. */
+    private fun isMoreShowing(): Boolean = morePage.visibility == View.VISIBLE
+
+    /** Turns the drawer to its "More" page: the quick actions and the settings, built now so they are up to date. */
+    private fun showMore() {
+        menu.showEmbedded(morePage) { close() }
+        drawer.findViewById<NestedScrollView>(R.id.sideMoreScroll).scrollTo(0, 0)
+        mainPage.visibility = View.GONE
+        morePage.visibility = View.VISIBLE
+        morePage.animate().cancel()
+        morePage.alpha = 0f
+        morePage.animate().alpha(1f).setDuration(MORE_FADE_MS).start()
+    }
+
+    /** Turns the drawer back to its rows (the drawer stays as it is, open or closed). */
+    private fun showMain() {
+        if (!isMoreShowing()) return
+        morePage.animate().cancel()
+        morePage.alpha = 1f
+        menu.hideEmbedded()
+        morePage.visibility = View.GONE
+        mainPage.visibility = View.VISIBLE
+        drawer.findViewById<LinearLayout>(R.id.menuList).removeAllViews()
+    }
+
+    /**
+     * The back button: from the "More" page it goes back to the rows, from the rows it closes the drawer. Only
+     * meant for when the drawer is open ([isOpen]).
+     */
+    fun back() {
+        if (isMoreShowing()) showMain() else close()
     }
 
     /** Turns the drawer on (side menu mode) or off. Off: closed at once, out of the layout, and locked. */
@@ -89,11 +139,19 @@ class SideMenu(
         val color = ContextCompat.getColor(activity, accent)
         icon.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(color, TILE_ALPHA))
         icon.imageTintList = ColorStateList.valueOf(color)
-        row.setOnClickListener {
-            // The drawer closes first; the action (a screen, a sheet, a message) follows.
-            close()
-            menu.perform(id)
+        if (id == R.id.action_more) {
+            // "More" opens the settings inside this drawer, with an arrow that says there is a page behind the row.
+            row.findViewById<View>(R.id.menuRowChevron).visibility = View.VISIBLE
+            row.setOnClickListener { showMore() }
+        } else {
+            row.setOnClickListener {
+                // The drawer closes first; the action (a screen, a sheet, a message) follows.
+                close()
+                menu.perform(id)
+            }
         }
+        // A thin line between two rows, starting where the text starts, as in the cards of the settings.
+        if (list.childCount > 0) list.addView(activity.layoutInflater.inflate(R.layout.item_menu_divider, list, false))
         list.addView(row)
         entries += Entry(id, row, icon, row.findViewById(R.id.menuRowTitle))
     }
@@ -144,5 +202,8 @@ class SideMenu(
         const val TILE_ALPHA = 0x2E
 
         const val DIMMED_ROW_ALPHA = 0.45f
+
+        /** How long the "More" page takes to fade in. */
+        const val MORE_FADE_MS = 160L
     }
 }
