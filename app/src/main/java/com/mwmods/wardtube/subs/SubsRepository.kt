@@ -19,8 +19,9 @@ import java.util.Locale
 
 /**
  * Where the Subscriptions screen gets its data, with no API key and no account API:
- *  - the list of channels is read from YouTube's own "all subscriptions" page, fetched with the cookies the WebView
- *    already holds (the person signed in there), so it is the real list of the signed-in account;
+ *  - the list of channels is read from YouTube's own "all subscriptions" page and from its guide (the side menu's
+ *    "Subscriptions" section), fetched with the cookies the WebView already holds (the person signed in there), so it is
+ *    the real list of the signed-in account;
  *  - the videos are read the same way, from YouTube's own Subscriptions page (the signed-in account's feed, with
  *    durations, views and dates written by YouTube in the phone's language) and from a channel's videos page;
  *  - the channel's public RSS feed (its 15 newest videos) is the way out when those pages give nothing.
@@ -81,18 +82,18 @@ object SubsRepository {
 
     /**
      * What a reading of the channels produced. [complete] is false when the reading stopped before the end of the list
-     * (a page that kept failing, the page or time limit, a page that brought nothing new): the list is then only the
-     * first part of the subscriptions. [note] says how it went, in a few words.
+     * (a page that kept failing, the page or time limit, a page that brought nothing new) and the guide did not hold the
+     * whole list either: the list is then only the first part of the subscriptions. [note] says how it went, in a few words.
      */
     class ChannelsRead(val channels: List<SubsChannel>, val complete: Boolean, val note: String)
 
     /** The channels of the signed-in account. Throws [Failure] when the page has none, other exceptions when offline. */
     fun fetchChannels(cookie: String): ChannelsRead {
         val html = httpGet(CHANNELS_PAGE, cookie, "en")
-        val data = initialData(html) ?: throw Failure("no page data")
+        val data = initialData(html)
         val found = LinkedHashMap<String, SubsChannel>()
         val tokens = ArrayList<String>()
-        collect(data, found, tokens)
+        if (data != null) collect(data, found, tokens)
 
         // The page holds only the first part of a long list; the rest comes through continuation requests.
         val apiKey = API_KEY.find(html)?.groupValues?.get(1)
@@ -144,9 +145,60 @@ object SubsRepository {
                 break
             }
         }
-        if (found.isEmpty()) throw Failure("no channels")
-        val note = "${found.size} channels, ${rounds + 1} pages" + if (stop.isEmpty()) "" else ", stopped: $stop"
-        return ChannelsRead(found.values.toList(), stop.isEmpty(), note)
+        // The second source: YouTube's guide (the side menu of its site) holds every subscription in ONE answer, which is
+        // how LiTube reads its list. The page above can miss channels with no word (the page of a long list does not
+        // always carry all of them), so the channels the guide has and the page did not are added at the end.
+        var guideNote = ""
+        var guideRead = false
+        if (apiKey != null && context != null) {
+            try {
+                val guide = fetchGuideChannels(ApiAccess(apiKey, context), cookie)
+                val before = found.size
+                for ((id, channel) in guide) if (id !in found) found[id] = channel
+                guideRead = guide.isNotEmpty()
+                guideNote = ", guide ${guide.size} (+${found.size - before})"
+            } catch (e: Exception) {
+                guideNote = ", guide failed: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+        if (found.isEmpty()) throw Failure(if (data == null) "no page data" else "no channels")
+        val note = "${found.size} channels, ${rounds + 1} pages" + (if (stop.isEmpty()) "" else ", stopped: $stop") + guideNote
+        // The guide answers with the whole list at once, so a reading the page could not finish is still complete with it.
+        return ChannelsRead(found.values.toList(), stop.isEmpty() || guideRead, note)
+    }
+
+    /**
+     * The channels of the account's guide, in its order. Only the "Subscriptions" section counts: the rest of the guide
+     * (Explore: Music, Gaming, Sports...) holds channel addresses too, and a signed-out guide lists "Best of YouTube".
+     * Empty when the guide has no such section.
+     */
+    private fun fetchGuideChannels(access: ApiAccess, cookie: String): Map<String, SubsChannel> {
+        val answer = postApi("guide", access, JSONObject(), cookie)
+        val section = findObject(answer, "guideSubscriptionsSectionRenderer") ?: return emptyMap()
+        val out = LinkedHashMap<String, SubsChannel>()
+        collectGuide(section, out)
+        return out
+    }
+
+    /** Collects the channels of the guide: an entry whose address is a channel's page, with its title and picture. */
+    private fun collectGuide(node: Any?, out: MutableMap<String, SubsChannel>) {
+        when (node) {
+            is JSONObject -> {
+                val entry = node.optJSONObject("guideEntryRenderer")
+                if (entry != null) {
+                    val id = entry.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId").orEmpty()
+                    if (id !in out && CHANNEL_ID.matches(id)) {
+                        val name = textOf(entry.opt("formattedTitle")).ifEmpty { textOf(entry.opt("title")) }
+                        if (name.isNotEmpty()) out[id] = SubsChannel(id, name, bestImage(entry.optJSONObject("thumbnail")))
+                    }
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) collectGuide(node.opt(keys.next()), out)
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) collectGuide(node.opt(i), out)
+            }
+        }
     }
 
     /** Collects every channel (an object with a `channelId`, a title and a picture) and every continuation token. */

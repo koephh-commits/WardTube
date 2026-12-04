@@ -38,6 +38,18 @@ object UrlUtils {
         return YOUTUBE_DOMAINS.any { h == it || h.endsWith(".$it") }
     }
 
+    /** True for the hosts where Google signs a person in: its sign-in hosts and YouTube's `accounts.youtube.com` (a step of the same sign-in). */
+    fun isSignInHost(host: String?): Boolean {
+        val h = normalizeHost(host ?: return false)
+        return h in GOOGLE_ACCOUNTS_HOSTS || h == "accounts.youtube.com"
+    }
+
+    /**
+     * [agent] without what marks a WebView in it ("; wv" and "Version/4.0 "), written the way Chrome itself writes it.
+     * Google refuses to sign anyone in inside a WebView ("This browser or app may not be secure") and tells by these marks.
+     */
+    fun withoutWebViewMarks(agent: String): String = agent.replace("; wv", "").replace("Version/4.0 ", "")
+
     /** True for a http(s) link to one of YouTube's hosts. */
     fun isYouTubeUrl(url: String?): Boolean {
         if (url == null || hasAmbiguousChars(url)) return false

@@ -1,5 +1,45 @@
 # Changelog
 
+## 2.6.185
+- Fixed: **Google refused to sign the person in inside WardTube** ("This browser or app may not be secure"), while LiTube can
+  (`util/UrlUtils.kt`, `web/WardTubeWebViewClient.kt`, `app/build.gradle.kts`).
+  - **Before:** the page of WardTube is YouTube's own site in a WebView, so the sign-in is Google's web sign-in, and the WebView's user agent
+    carries the marks of a WebView (`; wv` and `Version/4.0`). Google reads them and refuses the sign-in.
+  - **How LiTube does it, and why its code is not copied:** LiTube's main sign-in is the TV code (`youtube.com/activate`), which gives a token that
+    only a native app can use. WardTube's page needs cookies, so a token would not sign the page in. What can be shared is the second sign-in
+    window of LiTube (`ChatWebSignInActivity`), which asks Google's pages with the user agent **without** those marks. That is what is done here.
+  - **Now:** when the main frame goes to Google's sign-in pages (`accounts.google.com`, `.co.uk`, `.com.tr`, and `accounts.youtube.com`) the
+    page is asked for again with the WebView's user agent minus `; wv` and `Version/4.0 `. On every other page the WebView's own user agent is put
+    back (`setUserAgentString(null)`), so YouTube, the player and the downloads keep the real one (a made-up one contradicts the engine's real
+    client hints and YouTube's playback reads that as a poor client). Both the browsing page and the player's page use the same client.
+  - **Not done:** the header `X-Requested-With` (the app's name) is still sent. androidx.webkit's call to switch it off
+    (`setRequestedWithHeaderOriginAllowList`) is deprecated and does nothing now, so it was left out.
+  - **Tried:** the code was read against the navigation paths (a link, a redirect, a load by the app, `about:blank`, the return to YouTube after
+    the sign-in, a WebView whose agent has no marks). **Not tried:** the Kotlin side is not compiled here (no Android SDK) and nothing was tried on a
+    phone or against Google's real sign-in, which may check more than the user agent. If it still refuses, the next thing to look at is the client
+    hints the WebView sends (`Sec-CH-UA` names "Android WebView"); say so and it can be looked at.
+
+## 2.6.184
+- Fixed: **the Subscriptions screen did not show every channel the person is subscribed to, while LiTube shows them all**
+  (`subs/SubsRepository.kt`, `app/build.gradle.kts`).
+  - **The difference:** WardTube read the list only from YouTube's `feed/channels` **page** (the first part, then continuation requests),
+    and trusted whatever that page carried. LiTube does not read that page: it asks YouTube's **guide** (`youtubei/v1/guide`, the side menu of
+    the site), whose "Subscriptions" section holds **every subscription in one answer**, with no continuation chain that can come back short.
+  - **Now:** after the page, the app asks the guide too (same key, same context, same cookies) and adds, **at the end of the list**, the channels
+    the guide has and the page did not. The order of the channels the page gave is kept. Only the guide's "Subscriptions" section is read (the
+    rest of the guide has channel addresses too: Music, Gaming, Sports...; a signed-out guide lists "Best of YouTube"), so nothing foreign comes in.
+  - A reading that the page could not finish is now **complete** when the guide answered (the guide holds the whole list), so the "only N
+    subscriptions could be read" message no longer shows in that case. If the guide fails, everything works as in 2.6.183.
+  - The note of the reading (the toast and the report) now ends with what the guide did: `guide 150 (+3)` = the guide listed 150 channels and 3
+    of them were missing from the page; `guide failed: ...` when its request failed. The number in "All subscriptions (n)" can be compared with
+    YouTube's own list as before.
+  - **To see it at once:** pull down to refresh on the Subscriptions screen (the list is read again; otherwise it is read again within the hour).
+  - **Tried:** the guide's parsing and the merge were run in Node on a mock guide (6 checks, all passed: only the "Subscriptions" section, the
+    "Show more" items inside it, no repeated channel, no `FEchannels` entry, no Explore channel, a signed-out guide adds nothing, an entry with no
+    title is skipped, the page's order is kept). **Not tried:** the Kotlin side is not compiled here (no Android SDK) and nothing was tried on a
+    phone or against live YouTube, whose guide may be shaped differently from the one mocked; if the note ends with `guide 0 (+0)` on an account with
+    subscriptions, the section was not found and the guide's shape is what must be looked at.
+
 ## 2.6.183
 - Fixed: **the build of 2.6.182 did not compile** (`subs/SubsController.kt`, `app/build.gradle.kts`).
   - **Before:** in `onChannels` the last line, which stops the pull-to-refresh spinner when the phone is offline, still used the old name of

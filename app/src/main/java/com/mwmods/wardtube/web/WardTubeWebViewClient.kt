@@ -75,6 +75,12 @@ class WardTubeWebViewClient(
         if (scheme in INTERNAL_SCHEMES) return false
         if (scheme != "http" && scheme != "https") return true // intent://, market:// ...: ignore
 
+        // A sign-in page of Google is asked for again with the user agent that has no WebView marks (see [useSignInAgent]).
+        if (mainFrame && useSignInAgent(view, uri.host)) {
+            view?.loadUrl(uri.toString())
+            return true
+        }
+
         val host = uri.host?.lowercase(Locale.ROOT)
         if (host != null && isInternalHost(host)) return mainFrame && events.onInternalNavigation(uri.toString())
 
@@ -88,10 +94,49 @@ class WardTubeWebViewClient(
 
     private fun isInternalHost(host: String): Boolean = UrlUtils.isInternalHost(host)
 
+    // ---- Google's sign-in pages: no WebView marks ----
+
+    /** True while the pages of this WebView are asked for with the user agent that has no WebView marks. */
+    private var signInAgent = false
+
+    /**
+     * Google refuses to sign anyone in inside a WebView ("This browser or app may not be secure") and finds out from the
+     * user agent. On Google's sign-in pages the user agent is the one without the marks ("; wv", "Version/4.0": the way
+     * the LiTube sign-in window does it); on every other page the WebView's own user agent is put back (a made-up one
+     * contradicts the engine's real client hints, and YouTube's playback reads that as a poor client).
+     *
+     * @param host the host of the page that is about to load in the main frame.
+     * @return true when the sign-in agent was just put on: the page must be asked for again to carry it.
+     */
+    private fun useSignInAgent(view: WebView?, host: String?): Boolean {
+        val settings = view?.settings ?: return false
+        if (host == null) return false // about:blank and the like: the agent stays as it is
+        if (UrlUtils.isSignInHost(host)) {
+            if (signInAgent) return false
+            val own = settings.userAgentString.orEmpty()
+            val clean = UrlUtils.withoutWebViewMarks(own)
+            if (clean == own) return false // nothing to hide (the engine writes no marks)
+            settings.userAgentString = clean
+            signInAgent = true
+            return true
+        }
+        if (signInAgent) {
+            settings.setUserAgentString(null) // null brings the WebView's own agent back
+            signInAgent = false
+        }
+        return false
+    }
+
     // ---- Page lifecycle ----
 
     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)
+        // A sign-in page that did not come through a link or a redirect (a load made by the app) is caught here.
+        if (url != null && useSignInAgent(view, Uri.parse(url).host)) {
+            view?.stopLoading()
+            view?.loadUrl(url)
+            return
+        }
         view?.let { scripts.injectFallback(it) }
         events.onPageStarted(url)
         events.onPageChanged(url)

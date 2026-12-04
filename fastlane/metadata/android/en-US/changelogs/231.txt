@@ -1,0 +1,1 @@
+Fixed: Google refusing to sign you in inside WardTube ("This browser or app may not be secure"). On Google's sign-in pages the app now hides the WebView marks from its user agent, the way LiTube's sign-in window does.

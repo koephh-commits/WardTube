@@ -1,0 +1,1 @@
+Fixed: the Subscriptions screen did not show every channel you subscribe to. The list is now also read from YouTube's guide (the way LiTube does), which holds all subscriptions in one answer, and the channels the page missed are added. Pull down to refresh to see it at once.
