@@ -1208,6 +1208,11 @@
   var pipTries = 0;
   var pipTryAt = 0;
   var pipNavUntil = 0;
+  // Next / previous was pressed in the window (see pipChangingOver): until the new video plays, or for 8 seconds, the guard
+  // leaves the page alone. A video that ends is not a pause to undo (pipPlaying goes false), but the old video of a next /
+  // previous is still "playing" when the page pauses it to change over, and YouTube's own start of the navigation
+  // (yt-navigate-start, above) is not sure to be heard or to last as long as the new video takes to open.
+  var pipChangeUntil = 0;
 
   function pipGuardTick() {
     try {
@@ -1218,7 +1223,7 @@
       if (v.ended || !pipPlaying || pipUserPaused) return;
       var now = Date.now();
       if (now - pipTryAt > 20000) pipTries = 0;
-      if (now < pipNavUntil || now - pipTryAt < 1200 || pipTries >= 3) return;
+      if (now < pipNavUntil || now < pipChangeUntil || now - pipTryAt < 1200 || pipTries >= 3) return;
       var bridge = window.WardTubeNative;
       if (bridge && typeof bridge.canAutoResume === 'function' && !bridge.canAutoResume()) return;
       pipTryAt = now;
@@ -1239,7 +1244,11 @@
     }, true);
     ['play', 'playing'].forEach(function (type) {
       document.addEventListener(type, function (e) {
-        if (e.target && e.target.tagName === 'VIDEO') { pipPlaying = true; pipUserPaused = false; }
+        if (e.target && e.target.tagName === 'VIDEO') {
+          pipPlaying = true;
+          pipUserPaused = false;
+          if (type === 'playing') pipChangeUntil = 0; // the new video plays: the changeover is over
+        }
       }, true);
     });
     document.addEventListener('ended', function (e) {
@@ -1311,8 +1320,19 @@
     } catch (e) {}
   }
 
+  // The same look, while the window is up: a new video opened in it (the window's next / previous) and its picture is watched
+  // from the start (see "Next / previous in the window" below). The page is never opened again from here (recoverPicture): a
+  // new document inside the window is a new chance of a black picture, and the two lighter ways are simply tried in turn.
+  function watchPicture() {
+    exitWatch = { until: Date.now() + 20000, frames: -1, time: -1, stalledAt: 0, step: 0, inWindow: true };
+  }
+
   function recoverPicture(v) {
     var step = exitWatch.step++;
+    if (exitWatch.inWindow) {
+      step %= 2;
+      try { markPip(); } catch (e) {} // the window's rules are on the video that is shown now, not on the one before it
+    }
     var player = document.getElementById('movie_player');
     if (step === 0) {
       fireResize();
@@ -1337,7 +1357,9 @@
     var w = exitWatch;
     if (!w) return;
     var now = Date.now();
-    if (now > w.until || pipAspect > 0) { exitWatch = null; return; }
+    // A watch that began after the window was left stops when the window comes back; one that began inside it (watchPicture)
+    // stops when the window is left (afterPipExit starts its own then).
+    if (now > w.until || (pipAspect > 0) !== !!w.inWindow) { exitWatch = null; return; }
     try {
       var v = currentVideo();
       // Only a video that plays and has a picture to show is looked at (a paused, ended, buffering or seeking one is not black).
@@ -1349,7 +1371,8 @@
       }
       var frames = v.getVideoPlaybackQuality().totalVideoFrames;
       var t = v.currentTime;
-      if (w.frames < 0 || frames > w.frames) { // pictures are being shown
+      // Pictures are being shown. A count that went DOWN is a new video's (its count starts again): a new start, not a stall.
+      if (w.frames < 0 || frames !== w.frames) {
         w.frames = frames;
         w.time = t;
         w.stalledAt = 0;
@@ -1357,7 +1380,7 @@
       }
       if (t - w.time < 0.5) return; // the time does not move either: that is buffering, not a black picture
       if (!w.stalledAt) w.stalledAt = now;
-      if (now - w.stalledAt < 1500) return;
+      if (now - w.stalledAt < (w.inWindow ? 1000 : 1500)) return;
       recoverPicture(v);
       w.stalledAt = now;
       w.frames = frames;
@@ -1366,6 +1389,28 @@
   }
 
   if (cfg.route === 'player') setInterval(renderTick, 500);
+
+  // ---- Next / previous in the window ------------------------------------------------------------------------------------
+  // The window's next / previous buttons (and the notification's) end up in __wardtube.skip. When the video ends by itself and
+  // YouTube opens the next one, the picture stays; when the person presses next / previous in the window, the new video showed
+  // for a second and then the picture went black. What the page does around the change is where the two differ (read from
+  // the code, not seen on a phone), and the window had no look at the new picture at all:
+  //  - the guard (pipGuardTick) saw the old video pause while it was still "playing" (a video that ended has pipPlaying off,
+  //    this one has not), and started it again in the middle of the changeover: pipChangeUntil keeps it away until the new
+  //    video plays (8 s at most);
+  //  - nothing looked at the new picture inside the window (the watch above only ran after the window was left): it is
+  //    watched now from the moment the person presses the button, and again whenever a video opens in the window.
+  function pipChangingOver() {
+    if (!(pipAspect > 0)) return;
+    pipChangeUntil = Date.now() + 8000;
+    watchPicture();
+  }
+
+  if (cfg.route === 'player') {
+    document.addEventListener('loadedmetadata', function (e) {
+      if (pipAspect > 0 && e.target && e.target.tagName === 'VIDEO') watchPicture();
+    }, true); // media events do not bubble: listen on the way down
+  }
 
   // ---- "Open app" button ---------------------------------------------------
   // m.youtube.com puts an "Open app" pill in the top bar of the pages (video pages included). Inside this app it only
@@ -1976,6 +2021,7 @@
     /** Next (step > 0) or previous video, for the notification buttons. */
     skip: function (step) {
       if (onShorts()) return skipShort(step);
+      pipChangingOver(); // inside the little window the change of video is looked after (see "Next / previous in the window")
       return step > 0 ? skipNext() : skipPrevious();
     },
     /**

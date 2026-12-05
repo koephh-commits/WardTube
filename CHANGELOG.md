@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.6.190
+- Fixed (a reading of the code, see below): **next / previous pressed in the picture-in-picture window: the new video showed for a second and then the
+  picture went black** (`assets/wardtube/wardtube.js`, `fastlane/.../236.txt`, `app/build.gradle.kts`). When a video ends by itself and YouTube opens
+  the next one, the picture stays. Only the page script changed; the Kotlin side was not touched.
+  - **What the code shows:** the window's buttons and the notification's end up in the same place (`PlayerController.next / previous` ->
+    `__wardtube.skip`), so the change of video itself is the same as in the floating box, where it works. What is different inside the window is what
+    the page does around the change, and two things were found:
+    1. **The guard that undoes pauses (`pipGuardTick`, 2.6.164) took the change for a pause that nobody asked for.** A video that ends has `pipPlaying`
+       off, so the guard leaves it alone; the OLD video of a next / previous is still "playing" when the page pauses it to open the new one. Only
+       `yt-navigate-start` kept the guard away, and only for 1.5 s, and only if YouTube's page sends that event at all. Past that, the guard called
+       `playVideo()` and `play()` in the middle of the changeover. Now `skip` marks a changeover (`pipChangeUntil`): until the new video plays (the
+       `playing` event) or for 8 seconds, the guard does nothing. A new video that never starts is still played after the 8 s, and a pause by YouTube
+       after the new video played is still undone, as before.
+    2. **Nothing looked at the new picture inside the window.** The watch that finds a black picture (a video whose time moves while
+       `getVideoPlaybackQuality().totalVideoFrames` does not, 2.6.165) ran only AFTER the window was left, and `renderTick` stopped it as soon as the
+       window was up. Now the same watch runs inside the window (`watchPicture`): from the moment next / previous is pressed, and whenever a video opens
+       in the window (`loadedmetadata`), for 20 s, with a stall of 1 s (1.5 s after the window). It tries the lighter ways in turn: a resize and a seek
+       to the same second, then the video element taken out of the layout and put back (with the window's rules put on the video that is shown now,
+       `markPip`). **The page is never opened again from inside the window** (that step stays for after the window, where it was).
+    - Also: a frame count that goes DOWN is now taken for a new video's (its count starts again), not for a stall (`frames !== w.frames`).
+  - **Tried:** `wardtube.js` was run in headless Chromium on a fake player page with a fake clock (12 checks): the guard stays away for the whole
+    changeover and still undoes a pause after the new video played; a video that never starts is played after 8 s; a black picture (time moves, frames do
+    not) in the window gets a seek and the element toggled, without the page being opened again, also after 16 s of black; a healthy picture is left alone;
+    nothing starts outside the window; a video that opens by itself in the window is watched; a frame count that starts again is not a stall; the watch
+    after the window and the window being left and entered again are as they were. 3 of the 12 fail on 2.6.189's script (the guard restarts the old video
+    during the changeover; no look at a black picture in the window; no look at a video that opens in it). **Not tried:** the real YouTube page and a
+    phone (no Android SDK, no network to YouTube here). It is a reading of the code and of what the page can and cannot see, not a cause seen on a
+    device. Please build it and try: (1) play a video, press Home (the window comes), press next, then previous, several times, (2) the same in a
+    playlist or a mix, (3) next in the window while the video is near its end, (4) a video that ends by itself in the window (as before), (5) pause in
+    the window and press next (the new video should play, as it did). If it still goes black, please say **after how long** it goes black, whether the
+    **sound goes on**, whether it was **a list / a mix or a single video**, and whether it comes back by itself after a few seconds (that would be the
+    new watch working) or stays black.
+
 ## 2.6.189
 - Added: **the time left of the sleep timer is shown on the side menu's first page**, and **the timer can be paused**; the timer's dialog is new
   (`player/SleepTimer.kt`, `ui/SleepTimerDialog.kt`, `ui/SideMenu.kt`, `ui/MenuController.kt`, `ui/SleepTimerButton.kt`, `ui/SleepRingView.kt`,
