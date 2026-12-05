@@ -938,7 +938,9 @@
       // The system draws the window's own buttons; a tap on the window brings the app back, so the page's controls go.
       'html[data-wt-pip] #player-control-overlay,html[data-wt-pip] .player-controls-background,' +
       'html[data-wt-pip] .ytp-chrome-top,html[data-wt-pip] .ytp-chrome-bottom,html[data-wt-pip] .ytp-gradient-top,' +
-      'html[data-wt-pip] .ytp-gradient-bottom{display:none!important}');
+      'html[data-wt-pip] .ytp-gradient-bottom{display:none!important}' +
+      // Something found on top of the picture in the window (see pipLook) is hidden for as long as the window is up.
+      'html[data-wt-pip] [data-wt-pip-cover]{display:none!important}');
   });
 
   // The app's answer to "is the player a small box right now?", or null when it cannot be asked (no bridge, old app).
@@ -1007,6 +1009,9 @@
       root.removeAttribute('data-wt-pip');
       root.style.removeProperty('--wt-pip-aspect');
       markPipBoxes(false);
+      pipLookStop();
+      var covers = document.querySelectorAll('[data-wt-pip-cover]');
+      for (var ci = 0; ci < covers.length; ci++) covers[ci].removeAttribute('data-wt-pip-cover');
       // Back to the floating box (the full-screen player is told by markMini, which kicks the layout itself): YouTube's
       // player is sized for the page again, and is told the page changed.
       if (mini && cfg.route === 'player') kickLayout();
@@ -1404,12 +1409,148 @@
     if (!(pipAspect > 0)) return;
     pipChangeUntil = Date.now() + 8000;
     watchPicture();
+    pipLookStart();
   }
 
   if (cfg.route === 'player') {
     document.addEventListener('loadedmetadata', function (e) {
-      if (pipAspect > 0 && e.target && e.target.tagName === 'VIDEO') watchPicture();
+      if (!(pipAspect > 0) || !e.target || e.target.tagName !== 'VIDEO') return;
+      watchPicture();
+      if (Date.now() > pipLookUntil) pipLookStart(); // a video that opened by itself is looked at the same way (to compare)
     }, true); // media events do not bubble: listen on the way down
+  }
+
+  // ---- Next / previous in the window: the picture is LOOKED AT, not counted (2.6.191) ----------------------------------
+  // The watch above (renderTick) counts the pictures the video says it made. A video that is shown nowhere still makes them
+  // (the sound goes on, the decoder goes on), and a video that came without a picture is skipped by it altogether
+  // (videoWidth 0). So when next / previous left the window black while the sound played, it saw nothing wrong. What the
+  // page can still ask is what is really at the middle of the window, where the video is and what it is doing. That is done
+  // at a few moments after the new video opens, and what can be put right here is put right:
+  //  1. something else than the video is at the middle of the picture (a layer of YouTube's player that was meant to be
+  //     hidden and that this page's rules show, `.html5-video-player *{visibility:visible}`): it is hidden;
+  //  2. the video is not where the window's box is (it was moved while the page changed over): the box is put on it again;
+  //  3. the video plays and has no picture of its own (videoWidth 0): the player is asked to seek to where it is, once;
+  //  4. whatever was found, the video's layer is nudged (the element taken out of the layout and put back), twice.
+  // cfg.debugPip (PageScripts.kt) shows what was found, as a few lines of text over the picture, for 12 seconds. That text
+  // is how a phone says what the black window is, whichever of the above it turns out to be.
+  var pipLookTimers = [];
+  var pipLookUntil = 0;
+  var pipLookRepairs = 0;
+  var pipLookAudioTried = false;
+  var pipDebugEl = null;
+
+  function pipTagOf(el) {
+    if (!el || !el.tagName) return '-';
+    var name = el.tagName.toLowerCase();
+    if (el.id) name += '#' + el.id;
+    var cls = typeof el.className === 'string' ? el.className.trim() : '';
+    if (cls) name += '.' + cls.split(/\s+/).slice(0, 2).join('.');
+    return name.slice(0, 44);
+  }
+
+  function pipLook() {
+    var lines = [];
+    try {
+      var v = currentVideo();
+      if (!v) return ['no video'];
+      var W = window.innerWidth || 0;
+      var H = window.innerHeight || 0;
+      var boxH = Math.min(W / pipAspect, H);
+      var r = v.getBoundingClientRect();
+      var topEl = null;
+      try { topEl = document.elementFromPoint(W / 2, boxH / 2); } catch (e) {}
+      var cs = getComputedStyle(v);
+      lines.push('video ' + (v.videoWidth || 0) + 'x' + (v.videoHeight || 0) + (v.paused ? ' PAUSED' : ' playing') +
+        ' ready' + v.readyState + ' t=' + (Math.round(v.currentTime * 10) / 10));
+      lines.push('at ' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) +
+        ' box ' + Math.round(W) + 'x' + Math.round(boxH));
+      lines.push('top: ' + pipTagOf(topEl));
+      lines.push('css ' + cs.visibility + ' op' + cs.opacity + ' ' + cs.display + ' doc:' + document.visibilityState +
+        ' videos:' + document.querySelectorAll('video').length);
+
+      // 1. something covers the middle of the picture
+      if (topEl && topEl !== v && !topEl.contains(v) && !v.contains(topEl) && pipLookRepairs < 4) {
+        topEl.setAttribute('data-wt-pip-cover', '');
+        pipLookRepairs++;
+        lines.push('HID cover ' + pipTagOf(topEl));
+      }
+      // 2. the video is not where the box is
+      if (Math.abs(r.left) > 2 || Math.abs(r.top) > 2 || Math.abs(r.width - W) > 3 || Math.abs(r.height - boxH) > 3) {
+        markPip();
+        fireResize();
+        lines.push('REPIN');
+      }
+      // 3. sound without a picture of its own
+      if (!v.paused && v.readyState >= 2 && !(v.videoWidth > 0) && !pipLookAudioTried) {
+        pipLookAudioTried = true;
+        var player = document.getElementById('movie_player');
+        if (player && typeof player.seekTo === 'function' && typeof player.getCurrentTime === 'function') {
+          player.seekTo(player.getCurrentTime(), true);
+          lines.push('AUDIO-ONLY: seek');
+        }
+      }
+    } catch (e) {
+      lines.push('look failed: ' + e);
+    }
+    return lines;
+  }
+
+  // The video's layer is taken out of the layout and put back (what recoverPicture does as its second step), without waiting
+  // for a count of pictures that cannot tell.
+  function pipNudge() {
+    try {
+      var v = currentVideo();
+      if (!v || v.paused || v.ended || !(pipAspect > 0)) return;
+      var shown = v.style.display;
+      v.style.display = 'none';
+      void v.offsetHeight;
+      v.style.display = shown;
+      fireResize();
+      pokeVideoLayer();
+    } catch (e) {}
+  }
+
+  function pipShowReport(second, lines) {
+    if (cfg.debugPip !== true) return;
+    try {
+      var el = pipDebugEl;
+      if (!el || !el.isConnected) {
+        el = pipDebugEl = document.createElement('div');
+        el.id = 'wt-pip-debug';
+        el.style.cssText = 'position:fixed;left:0;top:0;width:100vw;box-sizing:border-box;padding:6px 10px;margin:0;' +
+          'font:bold 30px/1.25 monospace;color:#ff0;background:rgba(0,0,0,.75);z-index:2147483647;pointer-events:none;' +
+          'white-space:pre-wrap;word-break:break-all;direction:ltr;text-align:left;';
+        el.style.setProperty('visibility', 'visible', 'important');
+        document.documentElement.appendChild(el); // outside the body: the window's rules hide the body's content
+      }
+      el.textContent = second + 's\n' + lines.join('\n');
+    } catch (e) {}
+  }
+
+  function pipLookStop() {
+    for (var i = 0; i < pipLookTimers.length; i++) clearTimeout(pipLookTimers[i]);
+    pipLookTimers = [];
+    pipLookUntil = 0;
+    try { if (pipDebugEl && pipDebugEl.parentNode) pipDebugEl.parentNode.removeChild(pipDebugEl); } catch (e) {}
+    pipDebugEl = null;
+  }
+
+  function pipLookStart() {
+    pipLookStop();
+    pipLookRepairs = 0;
+    pipLookAudioTried = false;
+    pipLookUntil = Date.now() + 12500;
+    var moments = [500, 1200, 2000, 3200, 5000, 8000, 12000];
+    moments.forEach(function (ms) {
+      pipLookTimers.push(setTimeout(function () {
+        if (!(pipAspect > 0)) { pipLookStop(); return; }
+        var lines = pipLook();
+        if (ms === 2000) pipNudge();
+        pipShowReport(ms / 1000, lines);
+        if (ms === 12000) pipLookStop();
+      }, ms));
+    });
+    pipLookTimers.push(setTimeout(pipNudge, 4500));
   }
 
   // ---- "Open app" button ---------------------------------------------------

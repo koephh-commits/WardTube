@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.6.191
+- Diagnosis and a possible fix: **next / previous in the picture-in-picture window: the new video plays for a second, then the window goes black and only the
+  sound goes on** (`assets/wardtube/wardtube.js`, `web/PageScripts.kt`, `fastlane/.../237.txt`, `app/build.gradle.kts`). A video that ends and opens the next one
+  by itself keeps its picture. **The cause is not confirmed**: no phone and no YouTube here. 2.6.190's change did not cure it, and the reading below says why it
+  could not have: it counted the pictures the video says it made (`getVideoPlaybackQuality`), and a video that is shown nowhere still makes them while the
+  sound plays, and a video that came without a picture (`videoWidth` 0) was skipped by that watch altogether.
+  - **What is new:** after next / previous in the window (and, to compare, after a video that opens by itself in it) the page LOOKS at the window at 0.5, 1.2,
+    2, 3.2, 5, 8 and 12 seconds (`pipLook`): what element is at the middle of the picture, where the video is against the window's box, whether it plays and has a
+    picture of its own, what the video's CSS says. What can be put right is put right: (1) an element other than the video at the middle of the picture (a layer of
+    YouTube's player that is meant to be hidden and that this page's rule `.html5-video-player *{visibility:visible}` shows) is hidden while the window is up,
+    and given back when it is left; (2) a video that is not where the box is: the box is pinned on it again and a resize is sent; (3) sound with no picture of
+    its own: the player is asked to seek to where it is, once; (4) the video element is taken out of the layout and put back, at 2 and at 4.5 seconds.
+  - **The report:** with `debugPip` true (set in `PageScripts.kt`, true in this build) the window shows what was found as a few lines of yellow text over the
+    picture for 12 seconds (the video's size and state, its place and the window's box, the element on top, the CSS, `HID cover ...` / `REPIN` /
+    `AUDIO-ONLY` when something was put right). A phone cannot be asked, so the window says what it is. To switch it off: `.put("debugPip", false)`.
+  - **Tried:** the new code ran in jsdom (20 checks, fake clock, `elementFromPoint` and `getBoundingClientRect` stubbed): a cover on the picture is hidden after
+    0.5 s, shown in the report and given back when the window is left; a video in the wrong place gets `REPIN` and a resize; sound without a picture gets one
+    seek; a healthy picture gets nothing; outside the window nothing happens at all; with `debugPip` false the repairs still run and nothing is drawn.
+    **Not tried:** real layout, the real YouTube page, a phone, and the Kotlin line (one `.put` in `PageScripts.kt`, not compiled here). If the window still goes
+    black, what the report says in the window (a screenshot of it, or the lines read off) is what decides the next step: a covering element, a video in
+    the wrong place, a video with no picture (`0x0`), or all of that fine while the window is black (then it is the phone's display layer, and the fix is
+    on the Kotlin side).
+
 ## 2.6.190
 - Fixed (a reading of the code, see below): **next / previous pressed in the picture-in-picture window: the new video showed for a second and then the
   picture went black** (`assets/wardtube/wardtube.js`, `fastlane/.../236.txt`, `app/build.gradle.kts`). When a video ends by itself and YouTube opens

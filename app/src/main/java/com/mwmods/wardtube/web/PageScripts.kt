@@ -85,7 +85,9 @@ class PageScripts(
         JSONObject().put("adblock", prefs.adBlock).put("background", prefs.backgroundPlay).put("h264", prefs.preferH264)
 
     private fun source(): String {
-        val config = flags().put("baseCss", baseCss).put("adCss", adBlocker.cosmeticCss)
+        // debugPip: the picture-in-picture window shows what the page finds after next / previous (wardtube.js, pipLook). Set to
+        // false once the black window is understood.
+        val config = flags().put("baseCss", baseCss).put("adCss", adBlocker.cosmeticCss).put("debugPip", true)
         if (route != null) config.put("route", route)
         val main = "window.__wardtubeConfig=$config;\n$script"
         return if (menuScript.isEmpty()) main else "$main\n;\n$menuScript"
