@@ -1,0 +1,1 @@
+Improved: the sleep timer button. While a timer runs, the moon sits in a ring that empties with the time and a pill shows the time left; in the menu the sleep row lights up in its color.

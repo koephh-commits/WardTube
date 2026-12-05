@@ -1594,10 +1594,12 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
     private fun updateSleepButton(force: Boolean = false) {
         SleepTimer.checkExpired()
         if (!::menuController.isInitialized) return
+        // The timer card on the side menu's first page counts every second (it only changes anything while a timer is set).
+        if (::sideMenu.isInitialized) sideMenu.refreshSleep()
         val now = android.os.SystemClock.elapsedRealtime()
         if (!force && SleepTimer.isActive && !menuController.isOverflowShowing() && now - lastSleepUpdate < 10_000L) return
         lastSleepUpdate = now
-        menuController.setSleepLabel(SleepTimer.remainingLabel)
+        menuController.setSleepLabel(SleepTimer.remainingLabel, SleepTimer.isPaused)
     }
 
     // ---- Lifecycle ----

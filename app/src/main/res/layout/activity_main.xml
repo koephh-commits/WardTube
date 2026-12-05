@@ -188,6 +188,29 @@
                     android:layout_marginEnd="12dp"
                     android:layout_marginBottom="14dp" />
 
+                <!-- Only while a sleep timer runs or is paused (SideMenu.refreshSleep): the time left, seen as soon as the menu
+                     opens, without going to "More". The row is the timer's row of the "More" page; a tap opens the timer's dialog. -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/sideSleepCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="12dp"
+                    android:layout_marginBottom="12dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/menuCard"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/menuStroke"
+                    app:strokeWidth="1dp">
+
+                    <include
+                        android:id="@+id/sideSleepRow"
+                        layout="@layout/item_menu_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </com.google.android.material.card.MaterialCardView>
+
                 <androidx.core.widget.NestedScrollView
                     android:layout_width="match_parent"
                     android:layout_height="0dp"

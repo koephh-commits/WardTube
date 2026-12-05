@@ -5,7 +5,9 @@ package com.mwmods.wardtube.ui
 
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
 import android.text.TextUtils
 import android.view.HapticFeedbackConstants
 import android.view.MenuItem
@@ -83,8 +85,15 @@ class MenuController(
     /** The remaining sleep time ("12:34"), or null when no timer runs. Kept here so a sheet opened later shows it. */
     private var sleepLabel: String? = null
 
+    /** The sleep timer is paused (its countdown stands still); only meaningful while [sleepLabel] is not null. */
+    private var sleepPaused = false
+
     /** The lines of the open sheet that change while it is open. */
     private var sleepValue: TextView? = null
+
+    /** The sleep timer row's group color, and the row's own background, kept to paint it when a timer starts and to give it back. */
+    private var sleepAccent = 0
+    private var sleepRowBase: Drawable? = null
     private var adBlockValue: TextView? = null
 
     /** The last state given to each of the two changing slots; null until [setUp] gives the first one. */
@@ -161,11 +170,56 @@ class MenuController(
         if (embedded) closeEmbedded?.invoke()
     }
 
-    /** The sleep timer line of the menu shows the remaining time under its name while a timer runs. */
-    fun setSleepLabel(label: String?) {
-        if (label == sleepLabel) return
+    /**
+     * The sleep timer line of the menu shows the remaining time under its name while a timer runs or is paused ([paused]: the
+     * countdown stands still, and the row says so).
+     */
+    fun setSleepLabel(label: String?, paused: Boolean = false) {
+        if (label == sleepLabel && paused == sleepPaused) return
+        // Only when a timer starts, ends, is paused or goes on does the row change its look; the ticks of the countdown just change the text.
+        val lookChanged = (label != null) != (sleepLabel != null) || paused != sleepPaused
         sleepLabel = label
-        sleepValue?.let { showValue(it, label) }
+        sleepPaused = paused
+        sleepValue?.let {
+            showValue(it, label)
+            if (lookChanged) paintSleepRow(it)
+        }
+    }
+
+    private fun paintSleepRow(value: TextView) {
+        val row = value.parent as? View ?: return
+        paintSleepRow(row, sleepAccent, sleepRowBase, sleepLabel, sleepPaused)
+    }
+
+    /**
+     * A sleep timer row (the one of the "More" page / the sheet, and the timer card on the side menu's first page) while a
+     * timer runs: its moon badge filled with the [accent] color, the time left in a solid pill of it, a line under the name that
+     * says what a tap does, and a faint wash of the color over the row, so it is plain at a glance. A paused timer looks the
+     * same, with the pill dimmed and the line saying it is paused. Without a timer ([label] is null) it is a row like the
+     * others. [base] is the row's own background, which is put back. The text of the time is the caller's: only the look is set here.
+     * Called when the row is built and when a timer starts, ends, is paused or goes on.
+     */
+    fun paintSleepRow(row: View, accent: Int, base: Drawable?, label: String?, paused: Boolean) {
+        val tile = row.findViewById<ImageView>(R.id.menuRowIcon)
+        val value = row.findViewById<TextView>(R.id.menuRowValue)
+        val subtitle = row.findViewById<TextView>(R.id.menuRowSubtitle)
+        if (label != null) {
+            val onAccent = ContextCompat.getColor(activity, R.color.menuOnAccent)
+            tile.backgroundTintList = ColorStateList.valueOf(accent)
+            tile.imageTintList = ColorStateList.valueOf(onAccent)
+            value.setTextColor(onAccent)
+            value.backgroundTintList = ColorStateList.valueOf(accent)
+            value.alpha = if (paused) PAUSED_ALPHA else 1f
+            subtitle.setTextColor(accent)
+            showValue(subtitle, activity.getString(if (paused) R.string.sleepRowPaused else R.string.sleepRowRunning))
+            val wash = ColorDrawable(ColorUtils.setAlphaComponent(accent, WASH_ALPHA))
+            if (base != null) row.background = LayerDrawable(arrayOf(wash, base))
+        } else {
+            paintTile(tile, accent)
+            value.alpha = 1f
+            showValue(subtitle, null)
+            if (base != null) row.background = base
+        }
     }
 
     /** Shows how many requests were blocked so far. */
@@ -331,6 +385,11 @@ class MenuController(
         }
         sleepValue = addRow(R.string.sleepTimer, R.drawable.ic_menu_moon, value = sleepLabel, chevron = true) {
             showSleepTimerDialog()
+        }
+        sleepValue?.let {
+            sleepAccent = groupAccent
+            sleepRowBase = (it.parent as? View)?.background
+            paintSleepRow(it)
         }
 
         addSection(list, R.string.menuSectionDisplay, R.color.menuAccentAmber)
@@ -519,12 +578,15 @@ class MenuController(
         return second
     }
 
-    /** The value of a row (the chosen theme, the sleep time left) as a small pill: the group's accent on a soft fill of it. */
-    private fun styleValueChip(view: TextView) {
-        view.setTextColor(groupAccent)
+    /**
+     * The value of a row (the chosen theme, the sleep time left) as a small pill: the [accent] (the open group's, unless
+     * the side menu's timer card gives its own) on a soft fill of it.
+     */
+    fun styleValueChip(view: TextView, accent: Int = groupAccent) {
+        view.setTextColor(accent)
         view.textSize = 13f
         view.setBackgroundResource(R.drawable.bg_menu_value)
-        view.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(groupAccent, TILE_ALPHA))
+        view.backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(accent, TILE_ALPHA))
         val across = dp(10)
         val down = dp(4)
         view.setPadding(across, down, across, down)
@@ -739,6 +801,12 @@ class MenuController(
     private companion object {
         /** How strong the tint behind a badge is (0-255): about 18 percent of the accent color. */
         const val TILE_ALPHA = 0x2E
+
+        /** The faint wash of the group color over the sleep timer row while a timer runs (about 8 percent). */
+        const val WASH_ALPHA = 0x14
+
+        /** How faint the time's pill is while the sleep timer is paused (0-1): it stands still, so it is quieter. */
+        const val PAUSED_ALPHA = 0.55f
 
         /** The alpha (0-255) of a bar icon: normal, or dimmed (download with nothing to download). */
         const val FULL_ALPHA = 255

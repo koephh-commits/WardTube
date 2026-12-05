@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.6.189
+- Added: **the time left of the sleep timer is shown on the side menu's first page**, and **the timer can be paused**; the timer's dialog is new
+  (`player/SleepTimer.kt`, `ui/SleepTimerDialog.kt`, `ui/SideMenu.kt`, `ui/MenuController.kt`, `ui/SleepTimerButton.kt`, `ui/SleepRingView.kt`,
+  `MainActivity.kt`, `res/layout/activity_main.xml`, `res/layout/dialog_sleep_timer.xml` (new), `res/layout/item_sleep_chip.xml` (new),
+  `res/drawable/bg_sleep_chip.xml` (new), `res/values*/strings.xml`, `app/build.gradle.kts`).
+  - **The side menu:** while a timer is set, a card under the banner of the first page shows it: the moon, "Sleep timer", the time left in a pill
+    counting down every second, and a line that says what a tap does. No more going to "More" to see the time. The card is not there while there is
+    no timer. A tap on it opens the timer's dialog, with the side menu staying open, so a pause or a cancel is seen at once. (The three-dots sheet of the
+    normal mode already showed the time in its row.)
+  - **Pause:** `SleepTimer.pause()` stops the countdown and keeps the time that was left; `resume()` goes on from it; `cancel()` turns the timer off,
+    running or paused. While it is paused nothing is stopped, whatever the time. Everything that shows the timer follows: the card, the menu row ("Paused —
+    tap to resume or cancel", its pill fainter), and the button in the Library and the player (ring, moon and time fainter).
+  - **The dialog**, in the style of the three-dots menu: with a timer set it opens with a card (a bigger ring that empties, the time left counting down
+    every second, and "Left until playback stops" or "Paused") and two buttons under it: **Pause** (it turns to **Resume** while paused) and **Cancel
+    timer**. Below, with or without a timer, the ready times as six cards (15, 30, 45, 60, 90, 120 minutes) and "Set a custom time". A timer that ends
+    while the dialog is open turns it to the choices. The bottom button of the dialog is now "Close" (it was "Cancel", which could be taken for the timer).
+  - **The words:** the old first choice, "Turn off the timer" ("إيقاف المؤقت"), could be read as "pause". It is now **"Cancel timer" ("إلغاء المؤقت")**, and the
+    message after it says "Sleep timer canceled" ("تم إلغاء مؤقت النوم"). "Pause" is "إيقاف مؤقت".
+  - **Tried:** all XML files parse; the new ids, strings and drawables exist; the brackets of the changed Kotlin files are balanced. **Not tried:** the
+    Kotlin side is not compiled here (no Android SDK) and nothing was seen on a phone. Worth a look there: the new card in the side menu (day and night), the
+    dialog (the two buttons side by side in Arabic, the six cards in two rows), pause then resume, and the timer ending while the dialog is open.
+
+## 2.6.188
+- Improved: **the look of the sleep timer button, above all while a timer runs**, in the two places it lives: the button in the app (the Library's
+  toolbar and the built-in player's title bar) and the row in the three-dots menu, in the sheet and on the side menu's "More" page
+  (`res/layout/view_sleep_button.xml`, `ui/SleepTimerButton.kt`, `ui/SleepRingView.kt` (new), `player/SleepTimer.kt`, `ui/MenuController.kt`,
+  `res/drawable/bg_sleep_pill.xml` (new), `res/values*/colors.xml`, `res/values*/strings.xml`, `app/build.gradle.kts`). Only the look changed: the dialog, the
+  timer and what happens when the time is up are as they were.
+  - **The button, idle:** the same moon, the same 48dp, as before.
+  - **The button, running:** a faint rounded pill holds the moon (now lavender) inside a thin ring, and the time left beside it ("12:34"). The ring is
+    full when the timer starts and empties as the time goes, so how much is left is seen without reading the digits. The digits are all the same width
+    (`tnum`), so the pill does not twitch every second. The look is switched only when a timer starts or ends, not on every tick.
+  - **The menu row, running:** the moon badge fills with the color of its group (the icon turns light or dark to stay readable in day and night mode),
+    the time left sits in a solid pill of that color, a line under the name says it is running and how to change or turn it off, and a faint wash of the
+    color lies over the whole row. Without a timer it is a row like the others. The time still counts down every second while the menu is open.
+  - **Code:** `SleepTimer` remembers how long the timer was set for (`totalMs`) and gives `fractionLeft` (1 down to 0); `SleepRingView` draws the ring from
+    it; two new colors (`sleepActive`, `menuOnAccent`) and one new line of text (`sleepRowRunning`, in English and Arabic).
+  - **Tried:** all XML files parsed without error; the new ids, colors, strings and drawables exist (both day and night where it matters); the brackets of the
+    four changed Kotlin files are balanced. **Not tried:** the Kotlin side is not compiled here (no Android SDK) and nothing was seen on a phone. Worth a look
+    there: the ring and the pill on both bars (the Library's toolbar and the player's title bar), and the wash over the menu row in day mode.
+
 ## 2.6.187
 - Changed: **"More" in the side menu opens the settings inside the side menu itself, not in the sheet that fills the screen**
   (`ui/SideMenu.kt`, `ui/MenuController.kt`, `MainActivity.kt`, `res/layout/activity_main.xml`, `res/layout/view_menu_banner.xml`,

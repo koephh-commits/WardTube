@@ -59,6 +59,8 @@
     <color name="menuAccentRed">#E62118</color>
     <color name="menuAccentGray">#607D8B</color>
     <color name="menuCard">#F4F4F6</color>
+    <color name="menuOnAccent">#FFFFFF</color>
+    <color name="sleepActive">#C4B5FD</color>
     <color name="menuStroke">#14000000</color>
     <color name="menuSwitchThumbOff">#FAFAFA</color>
     <color name="menuSwitchTrackOff">#8E8E93</color>

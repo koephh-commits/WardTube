@@ -1,0 +1,1 @@
+New: the sleep timer's time left is shown on the side menu's first page, and the timer can be paused and resumed. The timer's dialog has a new look, with a Pause button and a Cancel timer button.

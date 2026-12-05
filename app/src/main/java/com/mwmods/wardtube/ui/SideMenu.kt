@@ -16,6 +16,7 @@ import androidx.core.view.GravityCompat
 import androidx.core.widget.NestedScrollView
 import androidx.drawerlayout.widget.DrawerLayout
 import com.mwmods.wardtube.R
+import com.mwmods.wardtube.player.SleepTimer
 
 /**
  * The side menu of the "Side menu" display mode ([com.mwmods.wardtube.Prefs.sideMenu]): the six buttons of the bottom
@@ -51,6 +52,21 @@ class SideMenu(
     private val mainPage = drawer.findViewById<View>(R.id.sideMainPage)
     private val morePage = drawer.findViewById<View>(R.id.sideMorePage)
 
+    /**
+     * The sleep timer card under the banner of the first page: only there while a timer runs or is paused, so the time left is
+     * seen as soon as the drawer opens, without going to "More". It is the same row as the timer's row of the "More" page.
+     */
+    private val sleepCard = drawer.findViewById<View>(R.id.sideSleepCard)
+    private val sleepRow = drawer.findViewById<View>(R.id.sideSleepRow)
+    private val sleepValue = sleepRow.findViewById<TextView>(R.id.menuRowValue)
+    private val sleepAccent = ContextCompat.getColor(activity, R.color.menuAccentPurple)
+
+    /** The row's own background (the press effect), which the running look lies over; kept to be given back. */
+    private val sleepBase = sleepRow.background
+
+    /** What the card shows now (one of the SLEEP_ values); its look is only switched when this changes. */
+    private var sleepState = SLEEP_NONE
+
     init {
         val list = drawer.findViewById<LinearLayout>(R.id.sideDrawerList)
         mainPage.findViewById<TextView>(R.id.menuHeaderVersion).apply {
@@ -60,6 +76,7 @@ class SideMenu(
                 visibility = View.VISIBLE
             }
         }
+        setUpSleepCard()
         // The same six slots, in the same order as the bar.
         addEntry(list, R.id.action_minimize, R.color.menuAccentRed)
         addEntry(list, R.id.action_home, R.color.menuAccentTeal)
@@ -77,7 +94,45 @@ class SideMenu(
             override fun onDrawerClosed(drawerView: View) {
                 showMain()
             }
+
+            // A drag or the opening starts: the timer card is brought up to date before it shows.
+            override fun onDrawerStateChanged(newState: Int) {
+                if (newState != DrawerLayout.STATE_IDLE) refreshSleep()
+            }
         })
+    }
+
+    /** The timer card's row: the moon, the name, the time left in a pill, and an arrow. A tap opens the timer's dialog (the drawer stays, so the change is seen at once). */
+    private fun setUpSleepCard() {
+        sleepRow.findViewById<TextView>(R.id.menuRowTitle).setText(R.string.sleepTimer)
+        sleepRow.findViewById<ImageView>(R.id.menuRowIcon).setImageResource(R.drawable.ic_menu_moon)
+        sleepRow.findViewById<View>(R.id.menuRowChevron).visibility = View.VISIBLE
+        menu.styleValueChip(sleepValue, sleepAccent)
+        // Digits always left to right and all the same width, so the pill does not twitch every second.
+        sleepValue.textDirection = View.TEXT_DIRECTION_LTR
+        sleepValue.fontFeatureSettings = "tnum"
+        sleepValue.visibility = View.VISIBLE
+        sleepRow.setOnClickListener { menu.showSleepTimerDialog() }
+    }
+
+    /**
+     * Shows or hides the timer card and keeps its time right: [MainActivity] calls it every second while the app is in front,
+     * and the drawer calls it when it starts to open. Cheap when nothing changed.
+     */
+    fun refreshSleep() {
+        val label = SleepTimer.remainingLabel
+        val paused = label != null && SleepTimer.isPaused
+        val state = when {
+            label == null -> SLEEP_NONE
+            paused -> SLEEP_PAUSED
+            else -> SLEEP_RUNNING
+        }
+        if (state != sleepState) {
+            sleepState = state
+            sleepCard.visibility = if (label != null) View.VISIBLE else View.GONE
+            menu.paintSleepRow(sleepRow, sleepAccent, sleepBase, label, paused)
+        }
+        if (label != null && sleepValue.text.toString() != label) sleepValue.text = label
     }
 
     /** The "More" page is showing instead of the rows. */
@@ -205,5 +260,10 @@ class SideMenu(
 
         /** How long the "More" page takes to fade in. */
         const val MORE_FADE_MS = 160L
+
+        /** What the timer card shows: no timer (the card is gone), a running one, a paused one. */
+        const val SLEEP_NONE = 0
+        const val SLEEP_RUNNING = 1
+        const val SLEEP_PAUSED = 2
     }
 }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pill behind the sleep timer's button while a timer runs (the moon with its ring and the time left): a faint white, with a finer edge, on the dark bar. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#29FFFFFF" />
+    <stroke
+        android:width="1dp"
+        android:color="#3DFFFFFF" />
+    <corners android:radius="16dp" />
+</shape>

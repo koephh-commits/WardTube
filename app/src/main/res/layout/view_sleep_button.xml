@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The sleep timer's button: a moon, and beside it the time that is left ("12:34") while a timer runs (SleepTimerButton).
-     Used on the Library's toolbar (as the action layout of its menu item) and on the title bar of the built-in player, both on a
-     dark or coloured bar, so it is white. The moon alone is 48dp wide, the size of the other buttons of those bars. -->
+<!-- The sleep timer's button (SleepTimerButton). Idle: just a moon, 48dp wide like the other buttons of the bar. While a timer
+     runs: the moon turns lavender inside a thin ring that shows how much of the time is left, with the time left ("12:34")
+     beside it, all on a faint rounded pill (the code switches the look). Used on the Library's toolbar (as the action layout
+     of its menu item) and on the title bar of the built-in player, both on a dark or coloured bar, so it is white. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="wrap_content"
@@ -12,31 +13,54 @@
     android:focusable="true"
     android:gravity="center"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingTop="12dp"
-    android:paddingEnd="12dp"
-    android:paddingBottom="12dp">
+    android:padding="8dp">
 
-    <ImageView
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:contentDescription="@null"
-        android:src="@drawable/ic_menu_moon" />
-
-    <!-- Hidden while no timer runs. Digits are always left to right, like the clock the player shows. -->
-    <TextView
-        android:id="@+id/sleepTime"
+    <LinearLayout
+        android:id="@+id/sleepPill"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:importantForAccessibility="no"
-        android:maxLines="1"
-        android:textColor="#FFFFFF"
-        android:textDirection="ltr"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:visibility="gone"
-        tools:ignore="SmallSp"
-        tools:text="12:34"
-        tools:visibility="visible" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="32dp"
+            android:layout_height="32dp">
+
+            <!-- The ring: only while a timer runs -->
+            <com.mwmods.wardtube.ui.SleepRingView
+                android:id="@+id/sleepRing"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/sleepMoon"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_menu_moon" />
+        </FrameLayout>
+
+        <!-- Hidden while no timer runs. Digits are always left to right, like the clock the player shows, and all the same
+             width, so the pill does not twitch as they change. -->
+        <TextView
+            android:id="@+id/sleepTime"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="10dp"
+            android:fontFeatureSettings="tnum"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:textColor="#FFFFFF"
+            android:textDirection="ltr"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:ignore="SmallSp"
+            tools:text="12:34"
+            tools:visibility="visible" />
+    </LinearLayout>
 </LinearLayout>
