@@ -1,0 +1,1 @@
+Possible fix: Next in the picture-in-picture window of a long video no longer leaves the window black. The next video is now opened the way YouTube opens it when a video ends by itself. The small report that was drawn over the video in the window is removed.

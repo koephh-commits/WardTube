@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.6.193
+- Possible fix: **Next in the picture-in-picture window of a long video leaves the window black** (`assets/wardtube/wardtube.js`, `MainActivity.kt`,
+  `web/PageScripts.kt`, `fastlane/.../239.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK, no phone here; the Kotlin was not
+  compiled, the page script only passed `node --check`).
+  - **What is known:** a Short in the window (next, previous, pause) always worked, and so does a long video that ends by itself and moves on; only the window's
+    Next on a long video went black, while the page itself was healthy (the 2.6.191 report). 2.6.192 blamed the scaled WebView (`PlayerHost.applyPip`) and
+    redrew it; that changed nothing, and it cannot be the whole story, because the same scaled WebView shows a video that moved on by itself.
+  - **What differs, as read from the code (not seen on a device):** Next opened the next video with a tap on a link (or a page load) from the page script,
+    after the page had been nudged at the very moment of the press (`pipChangingOver` started the look: a nudge of the old video, redraws at 0.8 s, 2.5 s and 1 s
+    after it played). A video that ends by itself is moved on by YouTube's own player, with none of that.
+  - **The change:** in the window, Next brings the video to its end (`skipNext`, `pip-end`) so that YouTube opens the next one the way it does when a video
+    ends. If YouTube has not moved on after `NEXT_CHECK_MS` (autoplay off, a video on repeat, a list that plays the same video again) the old ways are used
+    (the next item of the list, else the first suggestion). Nothing else is done at the press any more: the look at the new picture starts when its metadata
+    arrives, exactly as for a video that ended by itself; the redraws by the clock (`MainActivity.redrawPipSoon`) and the two extra redraws after `playing`
+    are gone. Previous is unchanged (a restart after 5 s, else the list / history) except for the same missing nudges. Shorts are not touched.
+  - **The report drawn over the picture is gone** (`debugPip`, `pipShowReport`, `wt-pip-debug`): nothing is drawn over the video in the window any more.
+    The look itself (`pipLook`) still repairs what it finds, without a report.
+  - If the window is still black after Next, the next step is to change how the player's WebView is shown in the window (full size and scaled down now,
+    window size and unscaled as for a Short), which also touches how the window is entered and left.
+
 ## 2.6.192
 - Possible fix: **next / previous in the picture-in-picture window: the new video plays but the window is black** (`PlayerHost.kt`, `MainActivity.kt`,
   `web/NativeBridge.kt`, `assets/wardtube/wardtube.js`, `fastlane/.../238.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK, no phone

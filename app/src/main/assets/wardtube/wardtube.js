@@ -823,6 +823,28 @@
   // Next video (the app's notification and headset buttons). Returns how it was done, for tests.
   function skipNext() {
     var cur = currentId();
+
+    // In the picture in picture window (2.6.193) the video is brought to its end and YouTube opens the next one by itself,
+    // the way it does when a video plays to its end: that is the change of video that always showed in the window, while a
+    // video opened by a tap on a link (below) left it black although the page was healthy. If YouTube does not move on
+    // (autoplay is off, the video repeats, a list that plays the same video again), the ways below are used after a moment.
+    if (pipAspect > 0) {
+      var pv = mainVideo();
+      if (pv && !adShowing() && isFinite(pv.duration) && pv.duration > 2 && !pv.loop) {
+        clearTimeout(nextCheck);
+        pv.currentTime = Math.max(0, pv.duration - 0.25);
+        var pp = pv.play && pv.play();
+        if (pp && pp.catch) pp.catch(function () {});
+        nextCheck = setTimeout(function () {
+          if (currentId() !== cur || adShowing()) return;
+          var next = listNeighbour(1);
+          if (next) openItem(next);
+          else openSuggestion(cur);
+        }, NEXT_CHECK_MS);
+        return 'pip-end';
+      }
+    }
+
     var item = listNeighbour(1);
     if (item) { openItem(item); return 'list'; }
 
@@ -1253,8 +1275,7 @@
           pipPlaying = true;
           pipUserPaused = false;
           if (type === 'playing') {
-            // the new video plays: the changeover is over; and the window is made to draw it (see pipRedrawAsk)
-            if (pipChangeUntil > 0) { setTimeout(pipRedrawAsk, 200); setTimeout(pipRedrawAsk, 1000); }
+            // the new video plays: the changeover is over
             pipChangeUntil = 0;
           }
         }
@@ -1411,9 +1432,9 @@
   //    watched now from the moment the person presses the button, and again whenever a video opens in the window.
   function pipChangingOver() {
     if (!(pipAspect > 0)) return;
+    // Only the guard is kept away. Nothing else is done at the press: the new video is looked after when ITS metadata arrives
+    // (below), exactly as for a video that ended by itself, which is the case that always showed (2.6.193).
     pipChangeUntil = Date.now() + 8000;
-    watchPicture();
-    pipLookStart();
   }
 
   if (cfg.route === 'player') {
@@ -1461,13 +1482,11 @@
   //  2. the video is not where the window's box is (it was moved while the page changed over): the box is put on it again;
   //  3. the video plays and has no picture of its own (videoWidth 0): the player is asked to seek to where it is, once;
   //  4. whatever was found, the video's layer is nudged (the element taken out of the layout and put back), twice.
-  // cfg.debugPip (PageScripts.kt) shows what was found, as a few lines of text over the picture, for 12 seconds. That text
-  // is how a phone says what the black window is, whichever of the above it turns out to be.
+  // (The report that used to be drawn over the picture for 12 seconds is gone: nothing is drawn over the video any more.)
   var pipLookTimers = [];
   var pipLookUntil = 0;
   var pipLookRepairs = 0;
   var pipLookAudioTried = false;
-  var pipDebugEl = null;
 
   function pipTagOf(el) {
     if (!el || !el.tagName) return '-';
@@ -1541,29 +1560,10 @@
     } catch (e) {}
   }
 
-  function pipShowReport(second, lines) {
-    if (cfg.debugPip !== true) return;
-    try {
-      var el = pipDebugEl;
-      if (!el || !el.isConnected) {
-        el = pipDebugEl = document.createElement('div');
-        el.id = 'wt-pip-debug';
-        el.style.cssText = 'position:fixed;left:0;top:0;width:100vw;box-sizing:border-box;padding:6px 10px;margin:0;' +
-          'font:bold 12px/1.25 monospace;color:#ff0;background:rgba(0,0,0,.75);z-index:2147483647;pointer-events:none;' +
-          'white-space:pre-wrap;word-break:break-all;direction:ltr;text-align:left;';
-        el.style.setProperty('visibility', 'visible', 'important');
-        document.documentElement.appendChild(el); // outside the body: the window's rules hide the body's content
-      }
-      el.textContent = second + 's\n' + lines.join('\n');
-    } catch (e) {}
-  }
-
   function pipLookStop() {
     for (var i = 0; i < pipLookTimers.length; i++) clearTimeout(pipLookTimers[i]);
     pipLookTimers = [];
     pipLookUntil = 0;
-    try { if (pipDebugEl && pipDebugEl.parentNode) pipDebugEl.parentNode.removeChild(pipDebugEl); } catch (e) {}
-    pipDebugEl = null;
   }
 
   function pipLookStart() {
@@ -1575,10 +1575,9 @@
     moments.forEach(function (ms) {
       pipLookTimers.push(setTimeout(function () {
         if (!(pipAspect > 0)) { pipLookStop(); return; }
-        var lines = pipLook();
+        pipLook();
         if (ms === 2000) pipNudge();
         if (ms === 3200) pipRedrawAsk();
-        pipShowReport(ms / 1000, lines);
         if (ms === 12000) pipLookStop();
       }, ms));
     });
