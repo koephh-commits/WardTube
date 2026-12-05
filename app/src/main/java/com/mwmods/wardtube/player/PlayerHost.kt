@@ -834,6 +834,8 @@ class PlayerHost(
             area.removeCallbacks(finishExitHold)
             pip = false
         }
+        pipSettled = false
+        area.removeCallbacks(settlePip)
         if (mode == Mode.NONE || pip) return
         pip = true
         stopExitSettle()
@@ -863,6 +865,34 @@ class PlayerHost(
         applyPip()
         tellPageMini() // at once, so the page does not show its other parts while the window is shrinking
         area.removeCallbacks(remeasure) // the floating box's look at the page stops: nothing is measured in the window
+        area.postDelayed(settlePip, PIP_SETTLE_DELAY_MS) // once the window has its size: the page is laid out at it (see [settlePip])
+    }
+
+    // ---- In the little window the page is laid out at the window's own size (2.6.194) ----
+    //
+    // Entering the window the WebView keeps the screen-sized layout and is only drawn scaled down (see [enterPip]), so the page
+    // does not reflow while the window shrinks. That is kept. But once the window has its size and has stopped changing, the
+    // WebView is laid out at the window's size (the video's box in it, centred) and is not scaled at all: the way a Short is shown
+    // in the same window (the browsing page's WebView just follows the window). In the scaled layout a next / previous on a long
+    // video left the window black although the page was healthy (the 2.6.191 report), while a Short in the unscaled one never
+    // did, nor did a video that ended by itself and moved on in the scaled one: so the layer of a video opened by next is what
+    // the scaled drawing cannot show, and the unscaled layout has none of it. When the window is left ([exitPip]) the layout goes
+    // back to the screen-sized, scaled one first, so everything that holds and ends the window (exitHolding) is what it was.
+    private var pipSettled = false
+
+    private val settlePip = object : Runnable {
+        override fun run() {
+            val view = webView ?: return
+            if (!pip || exitHolding || pipSettled) return
+            val now = SystemClock.uptimeMillis()
+            if (area.width <= 0 || area.height <= 0 || now - areaChangedAt < PIP_SETTLE_QUIET_MS) {
+                area.postDelayed(this, PIP_SETTLE_POLL_MS)
+                return
+            }
+            pipSettled = true
+            applyPip()
+            view.evaluateJavascript(RESIZE_SCRIPT, null) // YouTube sizes its player for the page's new size
+        }
     }
 
     // ---- Next / previous in the window: the window draws the page again (2.6.192) ----
@@ -881,7 +911,7 @@ class PlayerHost(
     /** Makes the window draw the player's WebView again, see above. Nothing happens outside the window, while it is being left, or less than [PIP_REDRAW_GAP_MS] after the last time. */
     fun redrawPip() {
         val view = webView ?: return
-        if (!pip || exitHolding || pipRedrawing) return
+        if (!pip || exitHolding || pipRedrawing || pipSettled) return
         val now = SystemClock.uptimeMillis()
         if (now - lastPipRedrawAt < PIP_REDRAW_GAP_MS) return
         val w = pipPageWidth
@@ -905,6 +935,13 @@ class PlayerHost(
      */
     fun exitPip() {
         if (!pip || exitHolding) return
+        area.removeCallbacks(settlePip)
+        if (pipSettled) {
+            // back to the screen-sized layout, drawn scaled to the area (what the hold below expects)
+            pipSettled = false
+            applyPip()
+            webView?.evaluateJavascript(RESIZE_SCRIPT, null)
+        }
         exitHolding = true
         val now = SystemClock.uptimeMillis()
         exitHoldStartedAt = now
@@ -940,6 +977,8 @@ class PlayerHost(
     private fun endPip() {
         exitHolding = false
         area.removeCallbacks(finishExitHold)
+        area.removeCallbacks(settlePip)
+        pipSettled = false
         if (!pip) return
         pip = false
         pipAspect = 0f // the page is told by the caller (tellPageMini / expand) and finds out by itself on its next tick
@@ -957,6 +996,24 @@ class PlayerHost(
         val w = area.width
         val h = area.height
         if (w <= 0 || h <= 0) return // not laid out yet: the layout listener comes back when it is
+        if (pipSettled) {
+            // The window's own size: the box (the window's shape, as large as it goes) is the whole WebView, centred, not scaled.
+            val shape = if (pipAspect > 0f) pipAspect else 16f / 9f
+            val boxW = minOf(w.toFloat(), h * shape).roundToInt().coerceAtLeast(1)
+            val boxH = minOf(h.toFloat(), w / shape).roundToInt().coerceAtLeast(1)
+            val place = Gravity.TOP or Gravity.LEFT // LEFT, not START: see the class comment
+            val current = view.layoutParams as? FrameLayout.LayoutParams
+            if (current == null || current.width != boxW || current.height != boxH || current.gravity != place) {
+                view.layoutParams = FrameLayout.LayoutParams(boxW, boxH, place)
+            }
+            view.pivotX = 0f
+            view.pivotY = 0f
+            view.scaleX = 1f
+            view.scaleY = 1f
+            view.translationX = (w - boxW) / 2f
+            view.translationY = (h - boxH) / 2f
+            return
+        }
         val pageW = pipPageWidth
         val pageH = pipPageHeight
         val aspect = if (pipAspect > 0f) pipAspect else 16f / 9f
@@ -1442,6 +1499,12 @@ class PlayerHost(
 
         // The window's redraw after next / previous (see redrawPip): two redraws are never closer than this.
         const val PIP_REDRAW_GAP_MS = 400L
+
+        // The page is laid out at the window's size (see settlePip): first looked at this long after the window came, then
+        // every POLL ms until the area has not changed size for QUIET ms.
+        const val PIP_SETTLE_DELAY_MS = 700L
+        const val PIP_SETTLE_QUIET_MS = 300L
+        const val PIP_SETTLE_POLL_MS = 100L
 
         // After the window is left (see exitSettle): the wait before each look (about 4.2 s in all), the looks at which the
         // page is nudged, and the event that makes YouTube size its player again.

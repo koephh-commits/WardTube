@@ -1,0 +1,1 @@
+Possible fix: Next in the picture-in-picture window of a long video should no longer leave the window black. After the window has settled, the player is shown at the window's own size instead of scaled down, the way a Short is shown.

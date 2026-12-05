@@ -824,27 +824,6 @@
   function skipNext() {
     var cur = currentId();
 
-    // In the picture in picture window (2.6.193) the video is brought to its end and YouTube opens the next one by itself,
-    // the way it does when a video plays to its end: that is the change of video that always showed in the window, while a
-    // video opened by a tap on a link (below) left it black although the page was healthy. If YouTube does not move on
-    // (autoplay is off, the video repeats, a list that plays the same video again), the ways below are used after a moment.
-    if (pipAspect > 0) {
-      var pv = mainVideo();
-      if (pv && !adShowing() && isFinite(pv.duration) && pv.duration > 2 && !pv.loop) {
-        clearTimeout(nextCheck);
-        pv.currentTime = Math.max(0, pv.duration - 0.25);
-        var pp = pv.play && pv.play();
-        if (pp && pp.catch) pp.catch(function () {});
-        nextCheck = setTimeout(function () {
-          if (currentId() !== cur || adShowing()) return;
-          var next = listNeighbour(1);
-          if (next) openItem(next);
-          else openSuggestion(cur);
-        }, NEXT_CHECK_MS);
-        return 'pip-end';
-      }
-    }
-
     var item = listNeighbour(1);
     if (item) { openItem(item); return 'list'; }
 

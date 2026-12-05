@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.6.194
+- Possible fix: **Next in the picture-in-picture window of a long video still left the window black in 2.6.193** (`player/PlayerHost.kt`,
+  `assets/wardtube/wardtube.js`, `fastlane/.../240.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK, no phone here; the Kotlin was not
+  compiled, the page script only passed `node --check`).
+  - **2.6.193 did not work** (reported on the phone), so what it did is undone: Next in the window opens the next video the way it did before (the next item of
+    the list, else YouTube's next button, else the first suggestion), not by bringing the video to its end.
+  - **The change:** the long video is still entered the way it was (the WebView keeps the screen-sized layout and is drawn scaled down, so the page does not
+    reflow while the window shrinks). But once the window has its size and has not changed it for 300 ms (about 0.7 s after it came, `PlayerHost.settlePip`)
+    the WebView is laid out at the window's own size, centred, and not scaled (`applyPip`, `pipSettled`): the way a Short is shown in the same window, where
+    next / previous always worked. When the window is left (`exitPip`) the layout first goes back to the screen-sized, scaled one, so the hold and the end of the
+    window (`exitHolding`, `completeExit`) are what they were. `redrawPip` does nothing in the window-sized layout (it would put the screen-sized one back).
+  - **Why this one:** it is the one difference left between the window that works (a Short: unscaled) and the one that does not (a long video after Next:
+    scaled), while the same scaled window shows a video that moved on by itself. If it is still black, the cause is not the scaled drawing, and the next
+    step is to read the phone's own log (`adb logcat`, filter `chromium`) while pressing Next.
+
 ## 2.6.193
 - Possible fix: **Next in the picture-in-picture window of a long video leaves the window black** (`assets/wardtube/wardtube.js`, `MainActivity.kt`,
   `web/PageScripts.kt`, `fastlane/.../239.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK, no phone here; the Kotlin was not
