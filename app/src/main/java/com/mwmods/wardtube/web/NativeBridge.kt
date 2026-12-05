@@ -34,11 +34,14 @@ class NativeBridge(
     private val onMenuRowDownloadCurrent: (url: String) -> Unit = {},
     /** The page asks for a real swipe on itself to move a Short on (1) or back (-1) (see [swipeShort]). Runs on the main thread. */
     private val onSwipeShort: (dir: Int) -> Unit = {},
+    /** The page asks for the picture in picture window to be drawn again (see [pipRedraw]). Runs on the main thread. */
+    private val onPipRedraw: () -> Unit = {},
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var lastEnterPipAt = 0L
     private var lastMenuRowAt = 0L
     private var lastSwipeAt = 0L
+    private var lastPipRedrawAt = 0L
 
     /** A video link was tapped on a browsing page: play it in the player instead of in the page. */
     @JavascriptInterface
@@ -123,6 +126,23 @@ class NativeBridge(
     }
 
     /**
+     * The new video that next / previous opened in the picture-in-picture window plays, but the window may show black (the page
+     * itself is healthy: the video is where it should be and nothing is over it; it is the window's drawing of the video's new
+     * layer that is missing). The page asks the app to make the window draw its WebView again (PlayerHost.redrawPip: the WebView is
+     * laid out a few pixels narrower for a split second and given its size back). Any frame of a page can call this, but all it
+     * can do is that: nothing happens outside the window, and two calls less than 250 ms apart count as one.
+     */
+    @JavascriptInterface
+    fun pipRedraw() {
+        val now = android.os.SystemClock.uptimeMillis()
+        synchronized(this) {
+            if (now - lastPipRedrawAt < PIP_REDRAW_GAP_MS) return
+            lastPipRedrawAt = now
+        }
+        main.post { onPipRedraw() }
+    }
+
+    /**
      * The person tapped the "Download video" row that the page script adds to YouTube's menu of a video's three dots
      * (assets/wardtube/menu-download.js). [kind] is "video" or "shorts" and [id] the 11-character video id: the app builds the
      * address itself from them (a page cannot hand it any other address), and the usual download flow starts (MainActivity.startMenuDownload).
@@ -185,6 +205,7 @@ class NativeBridge(
     private companion object {
         /** A second tap on the button this soon after the first is the same tap (a double click), not another request. */
         const val ENTER_PIP_GAP_MS = 1000L
+        const val PIP_REDRAW_GAP_MS = 250L
 
         /** Two requests for a swipe this close count as one (a swipe takes about 0.2 s). */
         const val SWIPE_SHORT_GAP_MS = 450L

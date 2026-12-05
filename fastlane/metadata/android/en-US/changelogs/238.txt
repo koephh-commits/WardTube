@@ -1,0 +1,1 @@
+Possible fix: after next / previous in the picture-in-picture window the new video now plays and is drawn again (the window was black while the sound played). The window's drawing of the player is refreshed after each change of video. The small report inside the window is also smaller now (a diagnostic build).

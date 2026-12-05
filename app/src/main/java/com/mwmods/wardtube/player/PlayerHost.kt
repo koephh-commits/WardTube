@@ -865,6 +865,40 @@ class PlayerHost(
         area.removeCallbacks(remeasure) // the floating box's look at the page stops: nothing is measured in the window
     }
 
+    // ---- Next / previous in the window: the window draws the page again (2.6.192) ----
+    //
+    // After next / previous in the little window the new video plays (its time moves, its picture has a size, it is where the
+    // window's box is and nothing is over it: all read from the page, see wardtube.js pipLook) and the window is black all the
+    // same. The page is healthy, so what is missing is the window's drawing of the new video's layer: the player's WebView is
+    // drawn here scaled down from the full page size (see [applyPip]), a new video makes a new layer, and nothing in this
+    // window's view tree changes that would make Android draw it. What the page does itself (display, will-change, a seek,
+    // a resize event) never reaches the view tree. A real change of the WebView's width does: the page is laid out
+    // PIP_NUDGE_PX narrower for PIP_NUDGE_MS and given its size back (the same nudge as after the window is left, see
+    // [nudgeAfterExit]). The scale and the place of the picture are not touched, so it is not seen.
+    private var pipRedrawing = false
+    private var lastPipRedrawAt = 0L
+
+    /** Makes the window draw the player's WebView again, see above. Nothing happens outside the window, while it is being left, or less than [PIP_REDRAW_GAP_MS] after the last time. */
+    fun redrawPip() {
+        val view = webView ?: return
+        if (!pip || exitHolding || pipRedrawing) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastPipRedrawAt < PIP_REDRAW_GAP_MS) return
+        val w = pipPageWidth
+        val h = pipPageHeight
+        if (w <= PIP_NUDGE_PX * 4 || h <= 0) return
+        lastPipRedrawAt = now
+        pipRedrawing = true
+        view.invalidate()
+        view.layoutParams = FrameLayout.LayoutParams(w - PIP_NUDGE_PX, h, Gravity.TOP or Gravity.LEFT)
+        area.postDelayed({
+            pipRedrawing = false
+            if (webView !== view || !pip) return@postDelayed
+            applyPip() // the page's own size again (applyPip puts it back whenever it differs)
+            view.invalidate()
+        }, PIP_NUDGE_MS)
+    }
+
     /**
      * The window is the app again (or it was closed): the player goes back to what it was before, full screen or the floating
      * box, once the window has its size back (see [exitHolding]); until then the window's picture is kept.
@@ -1405,6 +1439,9 @@ class PlayerHost(
         // its size back, so that YouTube gets a real change of width.
         const val PIP_NUDGE_PX = 6
         const val PIP_NUDGE_MS = 140L
+
+        // The window's redraw after next / previous (see redrawPip): two redraws are never closer than this.
+        const val PIP_REDRAW_GAP_MS = 400L
 
         // After the window is left (see exitSettle): the wait before each look (about 4.2 s in all), the looks at which the
         // page is nudged, and the event that makes YouTube size its player again.

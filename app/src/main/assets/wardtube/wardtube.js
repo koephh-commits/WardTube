@@ -1252,7 +1252,11 @@
         if (e.target && e.target.tagName === 'VIDEO') {
           pipPlaying = true;
           pipUserPaused = false;
-          if (type === 'playing') pipChangeUntil = 0; // the new video plays: the changeover is over
+          if (type === 'playing') {
+            // the new video plays: the changeover is over; and the window is made to draw it (see pipRedrawAsk)
+            if (pipChangeUntil > 0) { setTimeout(pipRedrawAsk, 200); setTimeout(pipRedrawAsk, 1000); }
+            pipChangeUntil = 0;
+          }
         }
       }, true);
     });
@@ -1417,7 +1421,33 @@
       if (!(pipAspect > 0) || !e.target || e.target.tagName !== 'VIDEO') return;
       watchPicture();
       if (Date.now() > pipLookUntil) pipLookStart(); // a video that opened by itself is looked at the same way (to compare)
+      setTimeout(pipRedrawAsk, 150);
     }, true); // media events do not bubble: listen on the way down
+  }
+
+  // ---- Next / previous in the window: the window is made to draw again (2.6.192) -----------------------------------------
+  // The report of 2.6.191 (a screenshot of it) says the page is healthy when the window is black after next / previous: the
+  // new video plays (ready 4, time moving), has a picture of its own (426x240), is exactly at the window's box (0,0 and the
+  // box's size) and is what is at the middle of the picture (nothing covers it). So the black is not in the page: it is the
+  // window's drawing of the video's new layer, and nothing a page does reaches that. The app is asked to make the window
+  // draw its WebView again (PlayerHost.redrawPip: the WebView is laid out a few pixels narrower for a split second and given
+  // its size back). Asked when the new video's metadata arrives, when it plays, and once more in the look below; the app lets
+  // none through closer than 400 ms and does nothing outside the window.
+  var pipRedrawAsked = 0;
+  var pipRedrawAt = 0;
+
+  function pipRedrawAsk() {
+    try {
+      if (!(pipAspect > 0) || cfg.route !== 'player') return;
+      var now = Date.now();
+      if (now - pipRedrawAt < 300) return;
+      pipRedrawAt = now;
+      var bridge = window.WardTubeNative;
+      if (bridge && typeof bridge.pipRedraw === 'function') {
+        pipRedrawAsked++;
+        bridge.pipRedraw();
+      }
+    } catch (e) { /* never break the page */ }
   }
 
   // ---- Next / previous in the window: the picture is LOOKED AT, not counted (2.6.191) ----------------------------------
@@ -1465,6 +1495,7 @@
       lines.push('at ' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) +
         ' box ' + Math.round(W) + 'x' + Math.round(boxH));
       lines.push('top: ' + pipTagOf(topEl));
+      lines.push('redraw asked ' + pipRedrawAsked);
       lines.push('css ' + cs.visibility + ' op' + cs.opacity + ' ' + cs.display + ' doc:' + document.visibilityState +
         ' videos:' + document.querySelectorAll('video').length);
 
@@ -1518,7 +1549,7 @@
         el = pipDebugEl = document.createElement('div');
         el.id = 'wt-pip-debug';
         el.style.cssText = 'position:fixed;left:0;top:0;width:100vw;box-sizing:border-box;padding:6px 10px;margin:0;' +
-          'font:bold 30px/1.25 monospace;color:#ff0;background:rgba(0,0,0,.75);z-index:2147483647;pointer-events:none;' +
+          'font:bold 12px/1.25 monospace;color:#ff0;background:rgba(0,0,0,.75);z-index:2147483647;pointer-events:none;' +
           'white-space:pre-wrap;word-break:break-all;direction:ltr;text-align:left;';
         el.style.setProperty('visibility', 'visible', 'important');
         document.documentElement.appendChild(el); // outside the body: the window's rules hide the body's content
@@ -1546,6 +1577,7 @@
         if (!(pipAspect > 0)) { pipLookStop(); return; }
         var lines = pipLook();
         if (ms === 2000) pipNudge();
+        if (ms === 3200) pipRedrawAsk();
         pipShowReport(ms / 1000, lines);
         if (ms === 12000) pipLookStop();
       }, ms));

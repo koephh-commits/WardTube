@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.6.192
+- Possible fix: **next / previous in the picture-in-picture window: the new video plays but the window is black** (`PlayerHost.kt`, `MainActivity.kt`,
+  `web/NativeBridge.kt`, `assets/wardtube/wardtube.js`, `fastlane/.../238.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK, no phone
+  here; the Kotlin was not compiled, the page script was run in headless Chromium against a fake player page, 7 checks).
+  - **What the 2.6.191 report showed** (screenshot, 0.5 s after pressing next): the new video plays (`ready4`, `t=0.1`), has a picture of its own
+    (`426x240`), sits exactly at the window's box (`0,0 360x203`, box `360x203`) and is what is at the middle of the picture (`top: video.video-stream`).
+    So the page is healthy, and the earlier readings (the guard, a layer over the picture, the box out of place, sound without picture) are ruled out.
+    What is left is the window's own drawing of the video's new layer.
+  - **The cause, as read from the code (not seen on a device):** in the window the player's WebView is laid out at the full page size and drawn scaled
+    down (`PlayerHost.applyPip`, `scaleX/scaleY`), while the activity is paused. A new video makes a new layer, and nothing in the window's view tree changes
+    that would make Android draw it. What the page does (`display`, `will-change`, a seek, a `resize` event) never reaches the view tree, which is why
+    2.6.190 / 2.6.191 changed nothing.
+  - **The change:** `PlayerHost.redrawPip()` lays the WebView out `PIP_NUDGE_PX` (6 px) narrower for `PIP_NUDGE_MS` (140 ms) and gives its size back
+    (the nudge that is already used after the window is left, `nudgeAfterExit`); the scale and the picture's place are not touched. Two redraws are never
+    closer than 400 ms; nothing happens outside the window or while it is being left. It is asked for by the page (`pipRedrawAsk` ->
+    `WardTubeNative.pipRedraw()`) when the new video's metadata arrives, when it plays after a next / previous, and once more in the look at 3.2 s; and by the
+    clock from the window's own buttons (`MainActivity.redrawPipSoon`, at 0.8 s and 2.5 s) for a page that does not ask.
+  - **The report in the window** (`debugPip`, still true in this build) is drawn with a 12 px font instead of 30 px (the line with the page's state was cut
+    off), and has a new line `redraw asked N`.
+  - **If it still goes black,** a screenshot of the report says whether the redraws were asked (`redraw asked`), and the next step is on the Kotlin side again
+    (e.g. the WebView's layer, or leaving the window's scale out).
+
 ## 2.6.191
 - Diagnosis and a possible fix: **next / previous in the picture-in-picture window: the new video plays for a second, then the window goes black and only the
   sound goes on** (`assets/wardtube/wardtube.js`, `web/PageScripts.kt`, `fastlane/.../237.txt`, `app/build.gradle.kts`). A video that ends and opens the next one

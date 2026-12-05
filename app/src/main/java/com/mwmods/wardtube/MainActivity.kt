@@ -487,6 +487,8 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
         },
         // The button on the player's page (wardtube.js, "Picture in picture: a button in the player").
         onEnterPip = { enterPipFromButton() },
+        // The new video of next / previous plays in the window (wardtube.js, pipRedrawAsk): the window draws the page again.
+        onPipRedraw = { if (!isDestroyed && ::playerHost.isInitialized) playerHost.redrawPip() },
         pipSupportedNow = { pipSupported },
         // The "Download video" row of the menu of a card's three dots (menu-download.js): the usual download flow, straight away.
         onMenuRowDownload = { url, title -> if (!isDestroyed) startMenuDownload(url, title) },
@@ -1129,9 +1131,30 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
                     updatePipParams()
                 }
                 // Same behaviour as the notification's buttons (see PlaybackService.skip and wardtube.js).
-                ACTION_PIP_PREVIOUS -> PlayerController.previous()
-                ACTION_PIP_NEXT -> PlayerController.next()
+                ACTION_PIP_PREVIOUS -> {
+                    PlayerController.previous()
+                    redrawPipSoon()
+                }
+                ACTION_PIP_NEXT -> {
+                    PlayerController.next()
+                    redrawPipSoon()
+                }
             }
+        }
+    }
+
+    /**
+     * The window's next / previous was pressed: the new video's picture may stay black in the window although it plays (see
+     * PlayerHost.redrawPip). The page asks for the redraw itself when the video opens (wardtube.js, pipRedrawAsk); this is the
+     * same, by the clock, for a page that does not (a document that was opened again, a script that did not run). A redraw that
+     * the page asked for a moment before counts for this one too (PlayerHost.redrawPip lets none through closer than 400 ms).
+     */
+    private fun redrawPipSoon() {
+        if (PlayerController.onShort) return
+        for (delay in PIP_REDRAW_AFTER_MS) {
+            keepAwakeHandler.postDelayed({
+                if (!isDestroyed && ::playerHost.isInitialized) playerHost.redrawPip()
+            }, delay)
         }
     }
 
@@ -2143,6 +2166,8 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
         const val PIP_MIN_ASPECT = 0.45f
         const val PIP_MAX_ASPECT = 2.35f
         const val PIP_ASK_WINDOW_MS = 1500L
+        // After the window's next / previous: when the window is made to draw the page again, by the clock (see redrawPipSoon).
+        val PIP_REDRAW_AFTER_MS = longArrayOf(800L, 2500L)
         const val PIP_LEAVE_MEMORY_MS = 8000L
 
         /** How long full screen waits for the page to say the picture's shape before it locks sideways (see lockFullscreenOrientation). */
