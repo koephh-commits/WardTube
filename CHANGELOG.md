@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.195
+- Change: **The sleep timer's window no longer closes when the screen outside it is tapped** (`ui/SleepTimerDialog.kt`, `fastlane/.../241.txt`,
+  `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the Kotlin was not compiled).
+  - It now behaves like the download window: it closes only with its Close button or the Back button
+    (`setCanceledOnTouchOutside(false)`; `setCancelable(false)` was not used because it would turn Back off too).
+  - The custom time window ("Set a custom time") got the same, so the hours and minutes being typed are not lost by a stray tap.
+
 ## 2.6.194
 - Possible fix: **Next in the picture-in-picture window of a long video still left the window black in 2.6.193** (`player/PlayerHost.kt`,
   `assets/wardtube/wardtube.js`, `fastlane/.../240.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK, no phone here; the Kotlin was not

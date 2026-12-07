@@ -70,6 +70,9 @@ object SleepTimerDialog {
             .setView(content)
             .setNegativeButton(R.string.close, null)
             .create()
+        // Closed only by its Close button or the Back button: a tap outside must not drop it (like the download window).
+        // (Not setCancelable(false): that would turn Back off too.)
+        dialog.setCanceledOnTouchOutside(false)
         val panel = Panel(activity, content, dialog, notify, onChanged)
         panel.render()
         dialog.setOnDismissListener { panel.stopTicking() }
@@ -273,6 +276,8 @@ object SleepTimerDialog {
             .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null)
             .create()
+        // Same as the timer's window: a tap outside must not drop the hours and minutes being typed; Back still closes it.
+        dialog.setCanceledOnTouchOutside(false)
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val h = hours.text.toString().toIntOrNull() ?: 0
