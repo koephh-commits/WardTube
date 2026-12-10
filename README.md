@@ -72,6 +72,11 @@ Open the folder in Android Studio (JDK 17+), or run `./gradlew assembleDebug`.
 Signed releases are built by GitHub Actions when a tag such as `v2.4.0` is pushed. Setup:
 [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
+## Contributors
+
+- MWMods: developer
+- [Claude](https://claude.com) (Anthropic): AI assistant, helped with development
+
 ## License
 
 Copyright (C) MWMods. Based on [webTube](https://github.com/martykan/webTube), Copyright (C) the webTube authors (martykan and contributors),

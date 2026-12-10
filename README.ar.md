@@ -60,6 +60,11 @@
 تُبنى الإصدارات الموقّعة تلقائياً عبر GitHub Actions عند رفع وسم مثل `v2.4.0`. خطوات الإعداد في
 [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
+## المساهمون
+
+- MWMods: المطوّر
+- [Claude](https://claude.com) (من Anthropic): مساعد ذكاء اصطناعي، ساعد في التطوير
+
 ## الترخيص
 
 حقوق النشر (C) MWMods. مبني على [webTube](https://github.com/martykan/webTube) (حقوق النشر لمؤلفي webTube: martykan والمساهمين)، وهو أيضاً
