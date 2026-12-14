@@ -82,6 +82,7 @@ import com.mwmods.wardtube.util.PlaylistLinks
 import com.mwmods.wardtube.util.UrlUtils
 import com.mwmods.wardtube.web.BackgroundWebView
 import com.mwmods.wardtube.web.ErrorKind
+import com.mwmods.wardtube.web.KeepVisibleFrameLayout
 import com.mwmods.wardtube.web.NativeBridge
 import com.mwmods.wardtube.web.PageEvents
 import com.mwmods.wardtube.web.PageScripts
@@ -1798,6 +1799,8 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
         playerHost.webView?.keepVisible = playerHost.isActive && prefs.backgroundPlay
         // The browsing page stays "visible" to Chromium only while a Short plays in it (the same way the player's page does).
         if (::webView.isInitialized) webView.keepVisible = short && prefs.backgroundPlay
+        // The same for the system full-screen video: WebView draws it in a view of its own, which BackgroundWebView does not reach.
+        findViewById<KeepVisibleFrameLayout>(R.id.customViewContainer)?.keepVisible = active
         if (active) PlaybackService.start(this) else PlaybackService.stop(this)
     }
 

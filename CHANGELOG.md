@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.6.196
+- Possible fix: **a video playing in the system's full screen stopped when the screen was turned off (it kept playing in the mini player)**
+  (`web/KeepVisibleFrameLayout.kt` new, `res/layout/activity_main.xml`, `MainActivity.kt`, `fastlane/.../242.txt`, `app/build.gradle.kts`).
+  **Not tried on a phone** (no Android SDK here; the Kotlin was not compiled).
+  - **Cause, as read from the code and from WebView's own full-screen notes (not seen on a device):** background play works because
+    `BackgroundWebView` swallows the window's "not visible" message, so Chromium never hides the page and its video goes on. When the
+    video goes full screen, WebView moves the page's drawing into its own full-screen view (the one it hands to `onShowCustomView`) and
+    switches the original WebView's callbacks off. That full-screen view sits in `customViewContainer`, where nothing swallowed the message:
+    turning the screen off hid the page and Chromium paused the video. The mini player and the expanded page use `BackgroundWebView`
+    itself, which is why they were not affected.
+  - **The change:** `customViewContainer` is now a `KeepVisibleFrameLayout`, which passes "visible" down to the full-screen view while
+    `keepVisible` is on. `MainActivity.updateBackgroundPlayback` sets it with the same rule as the WebViews (a video in the player or a Short
+    on view, and *Play in background* on). Nothing else changes: with *Play in background* off the video still pauses when the screen goes off.
+  - If it still stops, the next step is the phone's own log (`adb logcat`, filter `chromium` / `media`) while the screen is turned off.
+
 ## 2.6.195
 - Change: **The sleep timer's window no longer closes when the screen outside it is tapped** (`ui/SleepTimerDialog.kt`, `fastlane/.../241.txt`,
   `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the Kotlin was not compiled).

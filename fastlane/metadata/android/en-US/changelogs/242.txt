@@ -1,0 +1,1 @@
+A video playing in full screen no longer stops when the screen is turned off (with Play in background on).
