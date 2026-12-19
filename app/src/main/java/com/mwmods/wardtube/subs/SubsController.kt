@@ -5,6 +5,7 @@ package com.mwmods.wardtube.subs
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.google.android.material.snackbar.Snackbar
 import com.mwmods.wardtube.R
 import com.mwmods.wardtube.util.UrlUtils
@@ -73,6 +75,11 @@ class SubsController(
     private var screen: SubsScreen? = null
     private var released = false
     private var onSubsPage = false
+
+    /** Where YouTube's search box over the screen stands (see [enterSearch]): not open, waiting for the page script, or open with the screen under the WebView. */
+    private enum class SearchLayer { OFF, PENDING, ON }
+
+    private var searchLayer = SearchLayer.OFF
 
     /** True while the app's own Subscriptions screen covers the browsing WebView (a touch then does not reach the page). */
     val isCovering: Boolean get() = screen?.visibility == View.VISIBLE
@@ -273,6 +280,13 @@ class SubsController(
     fun onPage(url: String?) {
         if (released) return
         pageUrl = url
+        if (enabled() && isSubscriptionsSearch(url) && screen?.visibility == View.VISIBLE) {
+            // YouTube's search box opened over the Subscriptions page: the screen stays on view, under the box (see enterSearch).
+            onSubsPage = true
+            enterSearch()
+            return
+        }
+        leaveSearch() // any other page, also the Subscriptions page again (the search box was closed)
         if (!enabled() || !isSubscriptionsPage(url)) {
             // Leaving for a channel's page: the screen stays over the old page until the new one is on view.
             if (holding && enabled() && screen?.visibility == View.VISIBLE) return
@@ -313,12 +327,65 @@ class SubsController(
         onPage(pageUrl) // takes the screen away unless the WebView is back on the Subscriptions page
     }
 
+    /** The Subscriptions page itself. Any fragment is something else on top of it (YouTube's search box: see [isSubscriptionsSearch]). */
     private fun isSubscriptionsPage(url: String?): Boolean {
-        if (url == null || !UrlUtils.isYouTubeUrl(url)) return false
+        val uri = subscriptionsUri(url) ?: return false
+        return uri.fragment == null
+    }
+
+    /** The Subscriptions page with YouTube's own search box open over it (m.youtube.com/feed/subscriptions#searching). */
+    private fun isSubscriptionsSearch(url: String?): Boolean {
+        val uri = subscriptionsUri(url) ?: return false
+        return uri.fragment == SEARCH_FRAGMENT
+    }
+
+    /** The address as a [Uri] when it is YouTube's Subscriptions page (with or without a fragment), otherwise null. */
+    private fun subscriptionsUri(url: String?): Uri? {
+        if (url == null || !UrlUtils.isYouTubeUrl(url)) return null
         val uri = Uri.parse(url)
-        // A fragment is YouTube's own search box (m.youtube.com/...#searching): it must stay usable.
-        if (uri.fragment != null) return false
-        return uri.path?.trimEnd('/') == "/feed/subscriptions"
+        return if (uri.path?.trimEnd('/') == "/feed/subscriptions") uri else null
+    }
+
+    // ---- YouTube's search box over the screen ----
+
+    /**
+     * YouTube's search box is not a page of its own: the Subscriptions page puts it on top of itself (the address gets
+     * `#searching`), with its suggestions in a layer above the page. The screen covers the page, so it used to go away for the
+     * whole search, and the person saw YouTube's own Subscriptions page (a different one) under the box.
+     *
+     * Now the screen stays, and the layers swap places: the screen goes under the WebView, and the page's own list of videos
+     * is made invisible (and the page's background clear) by [SEARCH_ON_JS], so the screen shows through, under the box and
+     * its suggestions, which stay on top and work as before. If the script does not find what it expects in YouTube's page, the
+     * screen goes away as it did before: the search still works, only the page under it is YouTube's.
+     */
+    private fun enterSearch() {
+        if (searchLayer != SearchLayer.OFF) return
+        val view = screen ?: return
+        searchLayer = SearchLayer.PENDING
+        browse().evaluateJavascript(SEARCH_ON_JS) { value ->
+            if (released || searchLayer != SearchLayer.PENDING) return@evaluateJavascript
+            if (value?.trim('"') == "ok") {
+                searchLayer = SearchLayer.ON
+                view.translationZ = -dp(2).toFloat() // below the WebView, which is drawn at 0
+                browse().setBackgroundColor(Color.TRANSPARENT)
+            } else {
+                searchLayer = SearchLayer.OFF
+                onSubsPage = false
+                view.closeChannels()
+                view.visibility = View.GONE
+            }
+        }
+    }
+
+    /** The search box was closed (or another page came): the screen goes back over the page, which is made whole again. */
+    private fun leaveSearch() {
+        if (searchLayer == SearchLayer.OFF) return
+        searchLayer = SearchLayer.OFF
+        // The screen first, so the page is never on view while it is put back.
+        screen?.translationZ = 0f
+        val web = browse()
+        web.setBackgroundColor(ContextCompat.getColor(activity, R.color.webBackground))
+        web.evaluateJavascript(SEARCH_OFF_JS, null)
     }
 
     private fun cookie(): String = CookieManager.getInstance().getCookie(SubsRepository.SITE).orEmpty()
@@ -1242,6 +1309,8 @@ class SubsController(
      */
     private fun measure() {
         val view = screen ?: return
+        // With the search box open the page's header is the box, not the header the screen is measured against.
+        if (searchLayer != SearchLayer.OFF) return
         browse().evaluateJavascript(MEASURE_JS) { value ->
             if (released) return@evaluateJavascript
             val parts = value?.trim('"')?.split(',')
@@ -2273,5 +2342,66 @@ return 'ok';})()"""
                 "var t=h?Math.round(h.getBoundingClientRect().bottom*d):0;" +
                 "var b=p?Math.round((window.innerHeight-p.getBoundingClientRect().top)*d):0;" +
                 "return t+','+b;}catch(e){return '0,0';}})()"
+
+        /** The fragment YouTube's page gets while its search box is open (m.youtube.com/feed/subscriptions#searching). */
+        const val SEARCH_FRAGMENT = "searching"
+
+        /**
+         * Makes the page's own list of videos invisible and the page's background clear, so what is under the WebView (the
+         * screen) shows through, while the page's header (the search box) and the layers above the list (the scrim and the
+         * suggestions) are left as they are. The container of the list is `ytm-browse`; if that is missing it is found from a
+         * video card, climbing to the child of `ytm-app`. Answers "ok", or "no" when no container was found, or the one
+         * found holds the search box (a container that is too high), and nothing is changed then.
+         *
+         * The header and the bottom tabs may take their color from the page behind them; they get it as their own first, so
+         * they do not turn clear with the page. [SEARCH_OFF_JS] undoes all of it.
+         */
+        const val SEARCH_ON_JS = """(function(){try{
+var de=document.documentElement;
+var bar=document.querySelector('ytm-mobile-topbar-renderer');
+var tabs=document.querySelector('ytm-pivot-bar-renderer');
+var feed=document.querySelector('ytm-browse');
+if(!feed){
+var card=document.querySelector('ytm-rich-item-renderer,ytm-media-item,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-rich-grid-renderer,ytm-item-section-renderer');
+var root=document.querySelector('ytm-app')||document.body;
+while(card&&card.parentElement&&card.parentElement!==root&&card.parentElement!==document.body)card=card.parentElement;
+feed=card;
+}
+if(!feed||feed===document.body||feed===de)return 'no';
+if(feed.contains(bar)||feed.contains(tabs)||feed.querySelector('input[name="search_query"]'))return 'no';
+function solid(el){var c=el?getComputedStyle(el).backgroundColor:'';return c&&c!=='transparent'&&c.replace(/\s/g,'').slice(-3)!==',0)'?c:null;}
+var dark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;
+var base=solid(document.querySelector('ytm-app'))||solid(document.body)||solid(de)||(dark?'#0f0f0f':'#ffffff');
+[bar,tabs].forEach(function(el){
+if(!el||solid(el))return;
+el.style.setProperty('background-color',base,'important');
+el.setAttribute('data-wt-ssfix','');
+});
+if(!document.getElementById('wt-subs-search')){
+var st=document.createElement('style');
+st.id='wt-subs-search';
+st.textContent='[data-wt-ss]{visibility:hidden!important}[data-wt-ssbg]{background:transparent!important}';
+(document.head||de).appendChild(st);
+}
+feed.setAttribute('data-wt-ss','');
+for(var e=feed;e;e=e.parentElement)e.setAttribute('data-wt-ssbg','');
+return 'ok';
+}catch(e){return 'err';}})()"""
+
+        /** Undoes [SEARCH_ON_JS]: the page's list and background as YouTube had them. */
+        const val SEARCH_OFF_JS = """(function(){try{
+var st=document.getElementById('wt-subs-search');
+if(st)st.remove();
+['data-wt-ss','data-wt-ssbg'].forEach(function(a){
+var list=document.querySelectorAll('['+a+']');
+for(var i=0;i<list.length;i++)list[i].removeAttribute(a);
+});
+var fixed=document.querySelectorAll('[data-wt-ssfix]');
+for(var j=0;j<fixed.length;j++){
+fixed[j].style.removeProperty('background-color');
+fixed[j].removeAttribute('data-wt-ssfix');
+}
+return 'ok';
+}catch(e){return 'err';}})()"""
     }
 }

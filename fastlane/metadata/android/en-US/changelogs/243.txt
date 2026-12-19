@@ -1,0 +1,1 @@
+On the Subscriptions screen, opening YouTube's search box no longer makes the screen disappear: it stays under the box.

@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.6.197
+- Fixed: **opening YouTube's search box on the Subscriptions screen made the screen disappear** (`subs/SubsController.kt`,
+  `fastlane/.../243.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the Kotlin was not compiled; the page
+  scripts were run in headless Chromium on mock pages only, not against live YouTube).
+  - **Cause:** the lens of YouTube's header does not open a page of its own: the Subscriptions page puts its search box on top of itself
+    (the address gets `#searching`). `isSubscriptionsPage` treated any fragment as "not the Subscriptions page" so that the suggestions would
+    not be covered, and the screen went away for the whole search. What showed under the box (and its dimmed layer) was YouTube's own
+    Subscriptions page, a different page from the app's screen.
+  - **Now:** the screen stays on view under the box, as the Home page does. The WebView (the box and its suggestions) is drawn above the
+    screen, so the suggestions are covered by nothing and work as before:
+    - the screen goes **under** the WebView (`translationZ`), and the WebView's background is made clear while the box is open;
+    - a page script (`SEARCH_ON_JS`) makes the page's own list of videos invisible and the page's background clear, leaving the header,
+      the bottom tabs and the layers above the list (the dimming and the suggestions) as they are. The header and the tabs get their color
+      as their own first, so they do not turn clear with the page;
+    - when the box is closed, or any other page comes (a search result, a video), the screen goes back over the WebView, the WebView's
+      background is put back and `SEARCH_OFF_JS` removes everything the script did.
+  - **If YouTube's page is not what the script expects** (no container of the list is found, or the container found holds the search box),
+    the script changes nothing and answers "no": the screen then goes away as it did in 2.6.196, so the search always works.
+  - **Unchanged:** the screen over the Subscriptions page, a channel's page (the hold until it paints), the header and bottom tabs
+    measurement (it is skipped while the box is open, as the header is then the box), search from Home, a channel, a video's page.
+  - **Tried:** the two scripts were run in headless Chromium on five mock pages (list in `ytm-browse`; list found from a video card;
+    header and tabs with no color of their own; search box inside the list container; no list): where the list was found the pixels under the
+    dimming layer were clear, the suggestions, the header and the tabs stayed solid, and after `SEARCH_OFF_JS` no style, attribute or inline color
+    was left and the page was as before; the two cases that must not apply answered "no" and changed nothing.
+    **Not tried:** the Kotlin side, the draw order of the screen and the WebView on a phone, and YouTube's real search box (its markup may
+    differ from the mocks). Please build it and try: open the Subscriptions tab, tap the lens (the screen should stay under the box), type
+    (the suggestions should show over it), search, and close the box with Back. If the page under the box is still YouTube's own, send the
+    page's markup of the search state (remote debugging, `chrome://inspect`) and the script can be adjusted.
+
 ## 2.6.196
 - Possible fix: **a video playing in the system's full screen stopped when the screen was turned off (it kept playing in the mini player)**
   (`web/KeepVisibleFrameLayout.kt` new, `res/layout/activity_main.xml`, `MainActivity.kt`, `fastlane/.../242.txt`, `app/build.gradle.kts`).
