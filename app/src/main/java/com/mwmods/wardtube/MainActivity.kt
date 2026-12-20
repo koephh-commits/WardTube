@@ -1018,7 +1018,9 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
             isHorizontalScrollBarEnabled = false
             isScrollbarFadingEnabled = true
             setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.webBackground))
-            setNetworkAvailable(true)
+            // No setNetworkAvailable(true) here (it was, until 2.6.201): that call switches off the WebView's own watching of the
+            // phone's connection and leaves it as it was at that moment, so an app opened offline stayed "offline"
+            // (net::ERR_INTERNET_DISCONNECTED) after the connection came back, and "Refresh" could not help.
         }
         applyWebViewDarkMode(view)
     }

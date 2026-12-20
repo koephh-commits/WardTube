@@ -1,0 +1,1 @@
+Fixed: an app opened with no internet no longer keeps saying there is no connection after the connection is back.

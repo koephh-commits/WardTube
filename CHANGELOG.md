@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.6.202
+- Fixed: **the app opened with no internet kept saying "no internet connection" after the connection came back, and "Refresh" did not help**
+  (`MainActivity.kt`, `AndroidManifest.xml`, `fastlane/.../248.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the Kotlin was not
+  compiled), and **the cause was found by reading, not by seeing it on a phone**: from the two screenshots (the page "Web page not available" with
+  `net::ERR_INTERNET_DISCONNECTED`, then YouTube's own "no connection" notice over a page that did load) and from the source of Chromium's WebView.
+  - **Cause:** `configureWebView` called `setNetworkAvailable(true)`. In the WebView that call switches off its own watching of the phone's connection
+    (`NetworkChangeNotifier.setAutoDetectConnectivityState(false)`, `AwContents.setNetworkAvailable`) and leaves its idea of the connection as it was at that
+    moment. Opened with the connection on, that idea is "online" and all is well; opened with it off, it is "offline" and **stays so until the app process
+    ends**, whatever the phone does after, so every load, "Refresh" included, ended in `ERR_INTERNET_DISCONNECTED`, and YouTube's page, whose own requests
+    failed the same way, showed its "no connection" notice.
+  - **Now:** the call is gone, so the WebView watches the connection itself, as in any other app. For that it needs `ACCESS_NETWORK_STATE`, which the app did
+    not declare, so it is declared (a normal permission: nothing is asked, it only shows in the app's permission list).
+  - **Not touched:** the notice and its "Refresh" button (`onLoadError`, `retry`), and everything else.
+  - **If it still happens:** after the connection is back, close the app from the recent apps list and open it again; if the first load after that also fails,
+    send the screenshot, and note whether it was Wi-Fi or mobile data.
+
 ## 2.6.201
 - Improved: **the pictures of the Subscriptions screen (video thumbnails and channel avatars) are now kept on the phone, so they show at once when the app
   is opened again** (`subs/SubsImages.kt`, `fastlane/.../247.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the file was
