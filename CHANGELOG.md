@@ -1,5 +1,54 @@
 # Changelog
 
+## 2.6.201
+- Improved: **the pictures of the Subscriptions screen (video thumbnails and channel avatars) are now kept on the phone, so they show at once when the app
+  is opened again** (`subs/SubsImages.kt`, `fastlane/.../247.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the file was
+  type-checked with the Kotlin compiler against stubs of the Android classes it uses, but the app was not built or run).
+  - **Cause:** the list of the screen is kept on the phone (`subscriptions.json`) and shows at once when the app opens, but its pictures were kept in memory
+    only (about 14 MB). After every start, and after scrolling back a few screens, each picture was fetched from the internet again, and they came in a few at a time.
+  - **Now:** every picture that is fetched is also written, as it came, to the app's cache folder (`subs-images`, at most about 48 MB; the least recently used
+    are deleted past that, and Android may clear the folder at any time, which only brings the old behaviour back). A picture seen before is read from there on
+    two threads of its own, so it does not wait behind downloads. Three small things go with it:
+    - the larger picture of a video (`hq720`) does not exist for every video, and the usual one (`mqdefault`) was then asked for after a "not found" on every
+      start; the copy is kept under the first address, so that second trip is gone. A copy of the stand-in picture is trusted for 12 hours, then the larger one
+      is asked for again (YouTube makes it some time after a video is published);
+    - the same picture asked for by several rows at once (a channel's avatar is on each card of that channel) is fetched once;
+    - four download threads instead of three.
+  - **Not touched:** how the screen reads its data (the list, the channels, the posts, the cache of `subscriptions.json`) and the pictures themselves: the
+    bytes are kept as YouTube sent them and decoded as before, so they look the same. Only `SubsImages.kt` changed.
+  - **If a picture ever looks wrong:** clear the app's cache in the phone's settings (that deletes `subs-images`); the pictures are fetched again.
+
+## 2.6.200
+- Fixed: **the Subscriptions screen flashed or went away when YouTube's voice search was opened from the search box and closed** (`subs/SubsController.kt`,
+  `fastlane/.../246.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the Kotlin was not compiled), and **the cause was
+  not seen**: there is no recording of the voice search and YouTube's page for it could not be read from here, so there are two likely causes and both are covered.
+  - **1. The address.** 2.6.197-2.6.199 kept the screen only while the address ended in `#searching`. If YouTube gives the address another fragment when
+    the voice search opens (or the like), `onPage` took the screen away (`leaveSearch()` and then the old hide), and YouTube's own page showed. When the voice
+    search was closed the address came back to `#searching` with the screen already gone, so it did not return until the search box was closed too. Now
+    **any fragment** on the Subscriptions page counts as something of YouTube's open over it (`isSubscriptionsSearch`; the constant `SEARCH_FRAGMENT` is gone):
+    going from one fragment to another changes nothing, and the screen goes back over the page only when the fragments are gone or another page comes.
+  - **2. The list built again.** YouTube may replace the page's list of videos when the voice search is opened or closed. The new one did not have the mark
+    of `SEARCH_ON_JS` and showed over the screen. The script now installs a `MutationObserver` that marks a new list the same way as soon as the old one is gone,
+    in the same task, so before the page is painted; `SEARCH_OFF_JS` disconnects it.
+  - **Tried (headless Chromium, mock pages):** the five cases of 2.6.197 as before; a list replaced after `SEARCH_ON_JS` (with `ytm-browse`, and found from a card)
+    is hidden at once; a voice-search layer added over it stays solid; after `SEARCH_OFF_JS` the observer is gone and a list replaced later is shown.
+  - **If it still flashes:** a screen recording of the voice search (open, close with the X, and close with Back), like the ones of the search box, shows which
+    frame it is. The two recordings so far had 29 and 11 frames.
+
+## 2.6.199
+- Fixed: **the last flash when YouTube's search box opens on the Subscriptions screen (one dark frame)** (`subs/SubsController.kt`,
+  `fastlane/.../245.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the Kotlin was not compiled).
+  - **Seen in the second screen recording (11 frames):** the page of YouTube no longer flashes (fixed in 2.6.198), but in **frame 3** the whole area
+    under the box is dark, with neither the page nor the screen on it. Its color there is (12,12,12): the WebView's own background `#0F0F0F`
+    (`R.color.webBackground`) under the dimming layer of YouTube's search box.
+  - **Cause:** the swap of 2.6.198 put the screen under the WebView and made the WebView's background clear in the same call. The WebView takes a change of
+    its background one picture later than the change in the view tree, so for one frame the screen was under a WebView that still had its old, opaque
+    background.
+  - **Now:** the background is made clear **first**, when the search box is seen (`enterSearch`), while the screen is still over the WebView so nothing
+    shows of it; the page script and the wait for the WebView's picture (2.6.198) follow; the swap itself is now only the screen's `translationZ`. If the
+    page script answers "no" (the old way: the screen goes away) the background is put back at once; leaving the search puts it back as before.
+  - Please try it again and record the tap as before (a recording with more frames shows more). If a frame is still wrong, its color tells what is on view.
+
 ## 2.6.198
 - Fixed: **a one-frame flash when YouTube's search box opened on the Subscriptions screen (2.6.197)** (`subs/SubsController.kt`,
   `fastlane/.../244.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the Kotlin was not compiled).

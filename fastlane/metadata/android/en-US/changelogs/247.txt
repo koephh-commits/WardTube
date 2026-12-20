@@ -1,0 +1,1 @@
+The pictures of the Subscriptions screen are now kept on the phone, so they show at once when the app is opened again.

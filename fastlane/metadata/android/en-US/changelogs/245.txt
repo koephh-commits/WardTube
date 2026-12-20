@@ -1,0 +1,1 @@
+Fixed the last dark flash when YouTube's search box opens on the Subscriptions screen.

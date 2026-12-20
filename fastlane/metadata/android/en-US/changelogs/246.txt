@@ -1,0 +1,1 @@
+The Subscriptions screen now also stays when YouTube's voice search is opened and closed from the search box.

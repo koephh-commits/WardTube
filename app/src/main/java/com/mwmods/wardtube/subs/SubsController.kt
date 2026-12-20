@@ -333,16 +333,21 @@ class SubsController(
         onPage(pageUrl) // takes the screen away unless the WebView is back on the Subscriptions page
     }
 
-    /** The Subscriptions page itself. Any fragment is something else on top of it (YouTube's search box: see [isSubscriptionsSearch]). */
+    /** The Subscriptions page itself. Any fragment is something of YouTube's open on top of it (see [isSubscriptionsSearch]). */
     private fun isSubscriptionsPage(url: String?): Boolean {
         val uri = subscriptionsUri(url) ?: return false
         return uri.fragment == null
     }
 
-    /** The Subscriptions page with YouTube's own search box open over it (m.youtube.com/feed/subscriptions#searching). */
+    /**
+     * The Subscriptions page with something of YouTube's own open over it: its search box (m.youtube.com/feed/subscriptions#searching)
+     * and what opens from the box (the voice search, for one), each of which may give the address a fragment of its own. Any fragment
+     * counts, not only `#searching`: with another one the screen used to go away and show YouTube's page again, and, when the voice
+     * search was closed, the address came back to `#searching` with the screen already gone.
+     */
     private fun isSubscriptionsSearch(url: String?): Boolean {
         val uri = subscriptionsUri(url) ?: return false
-        return uri.fragment == SEARCH_FRAGMENT
+        return uri.fragment != null
     }
 
     /** The address as a [Uri] when it is YouTube's Subscriptions page (with or without a fragment), otherwise null. */
@@ -356,7 +361,7 @@ class SubsController(
 
     /**
      * YouTube's search box is not a page of its own: the Subscriptions page puts it on top of itself (the address gets
-     * `#searching`), with its suggestions in a layer above the page. The screen covers the page, so it used to go away for the
+     * `#searching`, and another fragment for what opens from the box, the voice search), with its suggestions in a layer above the page. The screen covers the page, so it used to go away for the
      * whole search, and the person saw YouTube's own Subscriptions page (a different one) under the box.
      *
      * Now the screen stays, and the layers swap places: the screen goes under the WebView, and the page's own list of videos
@@ -368,6 +373,10 @@ class SubsController(
         if (searchLayer != SearchLayer.OFF) return
         val view = screen ?: return
         searchLayer = SearchLayer.PENDING
+        // The WebView's own background is made clear now, while the screen still covers it: the WebView takes a change of its
+        // background one picture later than the change of the view tree, so doing it together with the swap left one frame in
+        // which the area was the old background color (a dark flash, with neither the page nor the screen on view).
+        browse().setBackgroundColor(Color.TRANSPARENT)
         browse().evaluateJavascript(SEARCH_ON_JS) { value ->
             if (released || searchLayer != SearchLayer.PENDING) return@evaluateJavascript
             if (value?.trim('"') == "ok") {
@@ -388,6 +397,7 @@ class SubsController(
                 main.postDelayed(putUnder, SWAP_MAX_MS)
             } else {
                 searchLayer = SearchLayer.OFF
+                browse().setBackgroundColor(ContextCompat.getColor(activity, R.color.webBackground))
                 onSubsPage = false
                 view.closeChannels()
                 view.visibility = View.GONE
@@ -395,14 +405,13 @@ class SubsController(
         }
     }
 
-    /** The WebView's next picture has the page script's changes: the screen goes under the WebView, whose background turns clear. */
+    /** The WebView's next picture has the page script's changes (and the clear background): the screen goes under the WebView. */
     private fun putScreenUnder() {
         main.removeCallbacks(putUnder)
         if (released || searchLayer != SearchLayer.PENDING) return
         val view = screen ?: return
         searchLayer = SearchLayer.ON
         view.translationZ = -dp(2).toFloat() // below the WebView, which is drawn at 0
-        browse().setBackgroundColor(Color.TRANSPARENT)
     }
 
     /** The search box was closed (or another page came): the screen goes back over the page, which is made whole again. */
@@ -2375,15 +2384,15 @@ return 'ok';})()"""
                 "var b=p?Math.round((window.innerHeight-p.getBoundingClientRect().top)*d):0;" +
                 "return t+','+b;}catch(e){return '0,0';}})()"
 
-        /** The fragment YouTube's page gets while its search box is open (m.youtube.com/feed/subscriptions#searching). */
-        const val SEARCH_FRAGMENT = "searching"
-
         /**
          * Makes the page's own list of videos invisible and the page's background clear, so what is under the WebView (the
-         * screen) shows through, while the page's header (the search box) and the layers above the list (the scrim and the
-         * suggestions) are left as they are. The container of the list is `ytm-browse`; if that is missing it is found from a
-         * video card, climbing to the child of `ytm-app`. Answers "ok", or "no" when no container was found, or the one
-         * found holds the search box (a container that is too high), and nothing is changed then.
+         * screen) shows through, while the page's header (the search box) and the layers above the list (the scrim, the
+         * suggestions, the voice search) are left as they are. The container of the list is `ytm-browse`; if that is missing it
+         * is found from a video card, climbing to the child of `ytm-app`. Answers "ok", or "no" when no container was found, or
+         * the one found holds the search box (a container that is too high), and nothing is changed then.
+         *
+         * YouTube may build the list again while the box is open (when the voice search is opened or closed, for one), and the
+         * new one would be on view over the screen. A MutationObserver marks it the same way, before the page is painted.
          *
          * The header and the bottom tabs may take their color from the page behind them; they get it as their own first, so
          * they do not turn clear with the page. [SEARCH_OFF_JS] undoes all of it.
@@ -2392,6 +2401,7 @@ return 'ok';})()"""
 var de=document.documentElement;
 var bar=document.querySelector('ytm-mobile-topbar-renderer');
 var tabs=document.querySelector('ytm-pivot-bar-renderer');
+function tag(){
 var feed=document.querySelector('ytm-browse');
 if(!feed){
 var card=document.querySelector('ytm-rich-item-renderer,ytm-media-item,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-rich-grid-renderer,ytm-item-section-renderer');
@@ -2399,11 +2409,16 @@ var root=document.querySelector('ytm-app')||document.body;
 while(card&&card.parentElement&&card.parentElement!==root&&card.parentElement!==document.body)card=card.parentElement;
 feed=card;
 }
-if(!feed||feed===document.body||feed===de)return 'no';
-if(feed.contains(bar)||feed.contains(tabs)||feed.querySelector('input[name="search_query"]'))return 'no';
+if(!feed||feed===document.body||feed===de)return false;
+if(feed.contains(document.querySelector('ytm-mobile-topbar-renderer'))||feed.contains(document.querySelector('ytm-pivot-bar-renderer'))||feed.querySelector('input[name="search_query"]'))return false;
+feed.setAttribute('data-wt-ss','');
+for(var e=feed;e;e=e.parentElement)e.setAttribute('data-wt-ssbg','');
+return true;
+}
 function solid(el){var c=el?getComputedStyle(el).backgroundColor:'';return c&&c!=='transparent'&&c.replace(/\s/g,'').slice(-3)!==',0)'?c:null;}
 var dark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;
 var base=solid(document.querySelector('ytm-app'))||solid(document.body)||solid(de)||(dark?'#0f0f0f':'#ffffff');
+if(!tag())return 'no';
 [bar,tabs].forEach(function(el){
 if(!el||solid(el))return;
 el.style.setProperty('background-color',base,'important');
@@ -2415,13 +2430,15 @@ st.id='wt-subs-search';
 st.textContent='[data-wt-ss]{visibility:hidden!important}[data-wt-ssbg]{background:transparent!important}';
 (document.head||de).appendChild(st);
 }
-feed.setAttribute('data-wt-ss','');
-for(var e=feed;e;e=e.parentElement)e.setAttribute('data-wt-ssbg','');
+if(window.__wtSsObs)window.__wtSsObs.disconnect();
+window.__wtSsObs=new MutationObserver(function(){if(!document.querySelector('[data-wt-ss]'))tag();});
+window.__wtSsObs.observe(document.body,{childList:true,subtree:true});
 return 'ok';
 }catch(e){return 'err';}})()"""
 
         /** Undoes [SEARCH_ON_JS]: the page's list and background as YouTube had them. */
         const val SEARCH_OFF_JS = """(function(){try{
+if(window.__wtSsObs){window.__wtSsObs.disconnect();window.__wtSsObs=null;}
 var st=document.getElementById('wt-subs-search');
 if(st)st.remove();
 ['data-wt-ss','data-wt-ssbg'].forEach(function(a){
