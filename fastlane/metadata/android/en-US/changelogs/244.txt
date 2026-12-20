@@ -1,0 +1,1 @@
+Opening YouTube's search box on the Subscriptions screen no longer causes a one-frame flash.

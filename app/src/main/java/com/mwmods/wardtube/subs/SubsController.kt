@@ -81,6 +81,12 @@ class SubsController(
 
     private var searchLayer = SearchLayer.OFF
 
+    /** The number of the last [WebView.postVisualStateCallback] asked for by [enterSearch]. */
+    private var visualRequest = 0L
+
+    /** The swap of [putScreenUnder] when the WebView's own answer does not come in [SWAP_MAX_MS]. */
+    private val putUnder = Runnable { putScreenUnder() }
+
     /** True while the app's own Subscriptions screen covers the browsing WebView (a touch then does not reach the page). */
     val isCovering: Boolean get() = screen?.visibility == View.VISIBLE
 
@@ -365,9 +371,21 @@ class SubsController(
         browse().evaluateJavascript(SEARCH_ON_JS) { value ->
             if (released || searchLayer != SearchLayer.PENDING) return@evaluateJavascript
             if (value?.trim('"') == "ok") {
-                searchLayer = SearchLayer.ON
-                view.translationZ = -dp(2).toFloat() // below the WebView, which is drawn at 0
-                browse().setBackgroundColor(Color.TRANSPARENT)
+                // The page has the changes, but the WebView goes on showing the picture it drew before them (the page with its
+                // own list) until its next one is ready. Putting the screen under it at once showed that old picture for one
+                // frame, a flash. So the swap waits for the WebView to say that its next picture has the changes; the timeout
+                // is only for an answer that never comes (the screen must not be left over the suggestions).
+                val request = ++visualRequest
+                browse().postVisualStateCallback(
+                    request,
+                    object : WebView.VisualStateCallback() {
+                        override fun onComplete(requestId: Long) {
+                            if (requestId == visualRequest) putScreenUnder() // an answer to an older request is not this one's
+                        }
+                    },
+                )
+                main.removeCallbacks(putUnder)
+                main.postDelayed(putUnder, SWAP_MAX_MS)
             } else {
                 searchLayer = SearchLayer.OFF
                 onSubsPage = false
@@ -377,10 +395,21 @@ class SubsController(
         }
     }
 
+    /** The WebView's next picture has the page script's changes: the screen goes under the WebView, whose background turns clear. */
+    private fun putScreenUnder() {
+        main.removeCallbacks(putUnder)
+        if (released || searchLayer != SearchLayer.PENDING) return
+        val view = screen ?: return
+        searchLayer = SearchLayer.ON
+        view.translationZ = -dp(2).toFloat() // below the WebView, which is drawn at 0
+        browse().setBackgroundColor(Color.TRANSPARENT)
+    }
+
     /** The search box was closed (or another page came): the screen goes back over the page, which is made whole again. */
     private fun leaveSearch() {
         if (searchLayer == SearchLayer.OFF) return
         searchLayer = SearchLayer.OFF
+        main.removeCallbacks(putUnder) // a swap still waiting is dropped
         // The screen first, so the page is never on view while it is put back.
         screen?.translationZ = 0f
         val web = browse()
@@ -2147,6 +2176,9 @@ class SubsController(
 
         /** The screen stays over a channel's page that is still loading for this long at most (see [holding]). */
         const val HOLD_MAX_MS = 12_000L
+
+        /** The most the swap of [enterSearch] waits for the WebView's picture that has the page script's changes. */
+        const val SWAP_MAX_MS = 400L
 
         /**
          * The feed stops growing here: every page that arrives rebuilds the whole list on the main thread, so a very

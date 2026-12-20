@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.6.198
+- Fixed: **a one-frame flash when YouTube's search box opened on the Subscriptions screen (2.6.197)** (`subs/SubsController.kt`,
+  `fastlane/.../244.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the Kotlin was not compiled).
+  - **Seen in the screen recording (29 frames, 24 fps):** the box opens over the screen (frame 11), then for **one frame (12)** YouTube's own
+    Subscriptions page shows (its strip with the "<" arrow and a different list of videos), and the screen is back under the box from frame 13.
+  - **Cause:** 2.6.197 put the screen under the WebView as soon as the page script answered "ok". The script's changes (the list invisible, the
+    background clear) are made in the page, but the WebView keeps drawing the picture it made *before* them until its next picture is ready,
+    which is later than the script's answer. With the screen already under it, that old picture (the page with its own list) was on view for one frame.
+  - **Now:** after "ok" the swap waits for `WebView.postVisualStateCallback`, which is called when the WebView's next picture has the changes in it.
+    Only then does the screen go under the WebView and the WebView's background turn clear, in the same frame. A timeout of 400 ms
+    (`SWAP_MAX_MS`) does the swap anyway if that answer never comes, so the screen is never left over the suggestions. An answer to an older request
+    is ignored, and leaving the search (or another page) before the swap drops it.
+  - **Unchanged:** everything else of 2.6.197 (the page scripts, the way back over the page when the box closes, the fallback when the page is not
+    what the script expects). The way back already had no flash: the screen goes over the page first, then the page is made whole.
+  - Please try it again and look at the moment of the tap. If a flash is still there, a screen recording like the last one shows which frame it is.
+
 ## 2.6.197
 - Fixed: **opening YouTube's search box on the Subscriptions screen made the screen disappear** (`subs/SubsController.kt`,
   `fastlane/.../243.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the Kotlin was not compiled; the page
