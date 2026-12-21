@@ -65,6 +65,7 @@
              the activity would be rebuilt every time it shrinks into that window and back. -->
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.App.Starting"
             android:alwaysRetainTaskState="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
             android:exported="true"

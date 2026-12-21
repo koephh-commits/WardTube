@@ -53,6 +53,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.ActionMenuView
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -224,6 +225,8 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Before anything touches the window (enableEdgeToEdge does): it switches to AppTheme.
+        installSplashScreen()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -232,6 +235,8 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
         WebMedia.register(this)
         createdNight = isNight()
         setContentView(R.layout.activity_main)
+        // The assembling-icon intro, only when the app is opened from its icon (links open right away).
+        if (savedInstanceState == null && intent?.action == android.content.Intent.ACTION_MAIN) IntroView.show(this)
 
         prefs = Prefs(this)
         webView = findViewById(R.id.webView)

@@ -168,4 +168,11 @@
         <item name="backgroundTint">@color/queueSheet</item>
         <item name="shapeAppearanceOverlay">@style/MenuSheetShape</item>
     </style>
+
+    <!-- The opening screen: plain background only (IntroView draws the icon), then AppTheme takes over. -->
+    <style name="Theme.App.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splashBg</item>
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="postSplashScreenTheme">@style/AppTheme</item>
+    </style>
 </resources>
