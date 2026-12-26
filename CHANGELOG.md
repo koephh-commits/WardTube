@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.212
+- Improved: **dragging to tick videos of a playlist is smoother** (`download/Downloader.kt`): only the ticks are repainted, and the list scrolls
+  once per screen frame, faster nearer the edge. **Not compiled or tried on a phone here.**
+
 ## 2.6.211
 - Fixed: the long press window of a playlist was stretched with no buttons (three buttons stacked). It now has Cancel and Download only
   (`web/VideoLongPress.kt`).

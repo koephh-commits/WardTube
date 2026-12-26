@@ -11,6 +11,7 @@ import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.ViewGroup
+import android.view.animation.AnimationUtils
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
@@ -41,6 +42,7 @@ import com.mwmods.wardtube.ui.RemoteThumbnails
 import com.mwmods.wardtube.util.PlaylistLinks
 import com.mwmods.wardtube.util.UrlUtils
 import java.util.Locale
+import kotlin.math.sign
 import kotlin.concurrent.thread
 
 /** Entry point for downloads: asks for the format, then hands the job to [DownloadService] (which queues it). */
@@ -315,7 +317,12 @@ object Downloader {
             select.setOnClickListener { tickAll(true) }
             clear.setOnClickListener { tickAll(false) }
             DragSelect(dialog.listView, checked) {
-                adapter.notifyDataSetChanged()
+                // Only the ticks on screen are repainted: binding the rows again, pictures and all, made dragging stutter.
+                val list = dialog.listView
+                for (i in 0 until list.childCount) {
+                    val position = list.firstVisiblePosition + i
+                    if (position in checked.indices) paintTick(list.getChildAt(i), checked[position])
+                }
                 refresh()
             }.attach()
             refresh()
@@ -341,6 +348,8 @@ object Downloader {
         private var before = BooleanArray(0)
         private var x = 0
         private var y = 0
+        private var lastFrame = 0L
+        private var pending = 0f
 
         @SuppressLint("ClickableViewAccessibility")
         fun attach() {
@@ -351,7 +360,9 @@ object Downloader {
                 list.parent?.requestDisallowInterceptTouchEvent(true)
                 extendTo(position)
                 list.removeCallbacks(this)
-                list.post(this)
+                lastFrame = 0L
+                pending = 0f
+                list.postOnAnimation(this)
                 true
             }
             list.setOnTouchListener { _, event ->
@@ -371,21 +382,35 @@ object Downloader {
             }
         }
 
-        /** Scrolls while the finger is held near an edge. */
+        /**
+         * Scrolls while the finger is held near an edge, once per screen frame. The nearer the edge the faster, and the
+         * distance follows the time that passed, so a late frame does not slow the scrolling down.
+         */
         override fun run() {
             if (anchor < 0 || !list.isAttachedToWindow) return
-            val edge = list.height / 6
-            val step = (list.resources.displayMetrics.density * 8).toInt()
-            val by = when {
-                y < edge -> -step
-                y > list.height - edge -> step
-                else -> 0
+            val now = AnimationUtils.currentAnimationTimeMillis()
+            val elapsed = if (lastFrame == 0L) 0L else (now - lastFrame).coerceAtMost(50L)
+            lastFrame = now
+            val edge = (list.height / 5f).coerceAtLeast(1f)
+            val depth = when {
+                y < edge -> -((edge - y) / edge).coerceAtMost(1f)
+                y > list.height - edge -> ((y - (list.height - edge)) / edge).coerceAtMost(1f)
+                else -> 0f
             }
-            if (by != 0) {
-                list.scrollListBy(by)
-                extendUnderFinger()
+            if (depth == 0f) {
+                pending = 0f
+            } else {
+                // From about 60 dp a second at the inner side of the edge zone to 900 dp a second at the very edge.
+                val speed = (60f + 840f * depth * depth) * list.resources.displayMetrics.density
+                pending += sign(depth) * speed * elapsed / 1000f
+                val pixels = pending.toInt() // whole pixels now, the rest with the next frame
+                if (pixels != 0) {
+                    pending -= pixels
+                    list.scrollListBy(pixels)
+                    extendUnderFinger()
+                }
             }
-            list.postDelayed(this, 16L)
+            list.postOnAnimation(this)
         }
 
         private fun extendUnderFinger() {
@@ -423,10 +448,7 @@ object Downloader {
             val entry = entries[position]
             val ticked = checked[position]
 
-            row.findViewById<CheckBox>(R.id.cbEntry).isChecked = ticked
-            // A video that is not ticked fades, so what will be downloaded stands out.
-            row.alpha = if (ticked) 1f else 0.5f
-            row.isActivated = ticked
+            paintTick(row, ticked)
             row.findViewById<TextView>(R.id.tvEntryTitle).text = entry.title.ifBlank { entry.url }
             row.findViewById<TextView>(R.id.tvEntryMeta).apply {
                 text = entry.uploader
@@ -446,6 +468,13 @@ object Downloader {
             }
             return row
         }
+    }
+
+    /** A row's tick. A video that is not ticked fades, so what will be downloaded stands out. */
+    private fun paintTick(row: android.view.View, ticked: Boolean) {
+        row.findViewById<CheckBox>(R.id.cbEntry).isChecked = ticked
+        row.alpha = if (ticked) 1f else 0.5f
+        row.isActivated = ticked
     }
 
     private fun formatDuration(seconds: Int): String {
