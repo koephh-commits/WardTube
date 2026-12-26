@@ -3,11 +3,13 @@
 
 package com.mwmods.wardtube.download
 
+import android.annotation.SuppressLint
 import com.mwmods.wardtube.ui.StyledDialogs
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
@@ -16,6 +18,7 @@ import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.Spinner
@@ -258,7 +261,14 @@ object Downloader {
         val adapter = EntryAdapter(activity, entries, checked)
 
         val header = StyledDialogs.header(activity, info.title.ifBlank { activity.getString(R.string.listChoose) }, R.drawable.ic_list_24dp)
-        val select = header.findViewById<Button>(R.id.btnDownloadSelect).apply { isVisible = true }
+        val select = header.findViewById<Button>(R.id.btnDownloadSelect).apply {
+            isVisible = true
+            setText(R.string.listSelectAll)
+        }
+        val clear = header.findViewById<Button>(R.id.btnDownloadClear).apply {
+            isVisible = true
+            setText(R.string.listClearAll)
+        }
         val dialog = StyledDialogs.builder(activity, header)
             // No click listener here: a dialog closes after a click on an item when it is given one.
             .setAdapter(adapter, null)
@@ -285,8 +295,10 @@ object Downloader {
                 text = activity.getString(R.string.listDownloadCount, count)
                 isEnabled = count > 0
             }
-            select.text =
-                activity.getString(if (count == checked.size) R.string.listSelectNone else R.string.listSelectAll)
+            select.isEnabled = count < checked.size
+            select.alpha = if (select.isEnabled) 1f else 0.4f
+            clear.isEnabled = count > 0
+            clear.alpha = if (clear.isEnabled) 1f else 0.4f
         }
         dialog.setOnShowListener {
             dialog.listView.divider = null
@@ -295,17 +307,103 @@ object Downloader {
                 adapter.notifyDataSetChanged()
                 refresh()
             }
-            select.setOnClickListener {
-                val tickAll = checked.any { !it }
-                checked.fill(tickAll)
+            fun tickAll(value: Boolean) {
+                checked.fill(value)
                 adapter.notifyDataSetChanged()
                 refresh()
             }
+            select.setOnClickListener { tickAll(true) }
+            clear.setOnClickListener { tickAll(false) }
+            DragSelect(dialog.listView, checked) {
+                adapter.notifyDataSetChanged()
+                refresh()
+            }.attach()
             refresh()
         }
         StyledDialogs.show(dialog)
         if (info.truncated) {
             Toast.makeText(activity, activity.getString(R.string.listTruncated, PlaylistLister.MAX_ENTRIES), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /**
+     * Many rows with one finger: a long press on a row ticks it (or unticks a ticked one), and moving the finger on,
+     * without lifting it, does the same to every row up to the one under it. Moving back gives the rows left behind
+     * what they had. Near the top or the bottom edge the list scrolls by itself.
+     */
+    private class DragSelect(
+        private val list: ListView,
+        private val checked: BooleanArray,
+        private val changed: () -> Unit,
+    ) : Runnable {
+        private var anchor = -1
+        private var value = false
+        private var before = BooleanArray(0)
+        private var x = 0
+        private var y = 0
+
+        @SuppressLint("ClickableViewAccessibility")
+        fun attach() {
+            list.setOnItemLongClickListener { _, _, position, _ ->
+                anchor = position
+                value = !checked[position]
+                before = checked.copyOf()
+                list.parent?.requestDisallowInterceptTouchEvent(true)
+                extendTo(position)
+                list.removeCallbacks(this)
+                list.post(this)
+                true
+            }
+            list.setOnTouchListener { _, event ->
+                x = event.x.toInt()
+                y = event.y.toInt()
+                if (anchor < 0) return@setOnTouchListener false
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> extendUnderFinger()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        anchor = -1
+                        list.removeCallbacks(this)
+                        list.isPressed = false
+                        for (i in 0 until list.childCount) list.getChildAt(i).isPressed = false
+                    }
+                }
+                true
+            }
+        }
+
+        /** Scrolls while the finger is held near an edge. */
+        override fun run() {
+            if (anchor < 0 || !list.isAttachedToWindow) return
+            val edge = list.height / 6
+            val step = (list.resources.displayMetrics.density * 8).toInt()
+            val by = when {
+                y < edge -> -step
+                y > list.height - edge -> step
+                else -> 0
+            }
+            if (by != 0) {
+                list.scrollListBy(by)
+                extendUnderFinger()
+            }
+            list.postDelayed(this, 16L)
+        }
+
+        private fun extendUnderFinger() {
+            val position = list.pointToPosition(x.coerceIn(1, maxOf(1, list.width - 1)), y.coerceIn(1, maxOf(1, list.height - 1)))
+            if (position != ListView.INVALID_POSITION) extendTo(position)
+        }
+
+        private fun extendTo(position: Int) {
+            val range = minOf(anchor, position)..maxOf(anchor, position)
+            var differs = false
+            for (i in checked.indices) {
+                val next = if (i in range) value else before[i]
+                if (checked[i] != next) {
+                    checked[i] = next
+                    differs = true
+                }
+            }
+            if (differs) changed()
         }
     }
 

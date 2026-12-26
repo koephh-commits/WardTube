@@ -391,6 +391,39 @@
     return /(^|\.)youtube\.com$/.test(a.hostname) && a.pathname.indexOf('/watch') === 0;
   }
 
+  // The channel under a player's video is not always a link: YouTube then moves the page by itself, the app has to load
+  // the video again, and it starts over from a black screen. So the channel's address is read before YouTube sees the tap.
+  var OWNER = 'ytm-slim-owner-renderer, ytm-video-owner-renderer, ytd-video-owner-renderer';
+  var CHANNEL_PATH = /^\/(@[^\/?#]+|channel\/|c\/|user\/)/;
+
+  function channelOf(target) {
+    var box = target && target.closest && target.closest(OWNER);
+    if (!box || target.closest('button, [role="button"], ytm-subscribe-button-renderer, ytd-subscribe-button-renderer')) return '';
+    var links = box.querySelectorAll('a[href]');
+    for (var i = 0; i < links.length; i++) {
+      if (CHANNEL_PATH.test(links[i].getAttribute('href'))) return links[i].href;
+    }
+    var data = box.data;
+    var end = data && (data.navigationEndpoint || (data.title && data.title.runs && data.title.runs[0] && data.title.runs[0].navigationEndpoint));
+    var path = end && ((end.browseEndpoint && end.browseEndpoint.canonicalBaseUrl) ||
+      (end.commandMetadata && end.commandMetadata.webCommandMetadata && end.commandMetadata.webCommandMetadata.url));
+    return path && CHANNEL_PATH.test(path) ? location.origin + path : '';
+  }
+
+  if (cfg.route === 'player') {
+    window.addEventListener('click', function (e) {
+      try {
+        if (e.defaultPrevented || linkOf(e)) return; // a real link is handled below
+        var bridge = window.WardTubeNative;
+        var url = bridge && bridge.openPage ? channelOf(e.target) : '';
+        if (!url) return;
+        bridge.openPage(url);
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      } catch (err) { /* let the page handle the tap */ }
+    }, true);
+  }
+
   if (cfg.route) {
     window.addEventListener('click', function (e) {
       try {

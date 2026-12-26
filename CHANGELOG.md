@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.211
+- Fixed: the long press window of a playlist was stretched with no buttons (three buttons stacked). It now has Cancel and Download only
+  (`web/VideoLongPress.kt`).
+- Fixed (**needs checking on a phone**): tapping the channel under a playing video reloaded the video (`wardtube.js channelOf`).
+- New: in the list of a playlist, long press and drag to tick or untick many videos, and a "Clear all" button (`download/Downloader.kt`).
+- **Not compiled here** (no Android SDK).
+
 ## 2.6.210
 - Fixed: **downloading a video of a playlist offers "video or playlist"** from the in-page button, the card menu, the long press and the bar
   (`MainActivity.withPlaylist`, `wardtube.js listId`, `VideoLinks`, `menu-download.js`, `NativeBridge`).

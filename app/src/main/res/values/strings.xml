@@ -513,4 +513,5 @@
     <string name="playerChoiceOpenFailed">Could not open it in %1$s. Playing it in the built-in player.</string>
     <string name="longPressListTitle">Download this playlist or channel?</string>
     <string name="longPressLinkTitle">Download the video in this link?</string>
+    <string name="listClearAll">Clear all</string>
 </resources>

@@ -3,8 +3,6 @@
 
 package com.mwmods.wardtube.web
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -105,10 +103,6 @@ class VideoLongPress(
             .setMessage(link.url.take(MAX_SHOWN_LINK))
             .setPositiveButton(R.string.download) { _, _ -> onDownload(link.url, null) }
             .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton(R.string.omniboxCopy) { _, _ ->
-                val clipboard = activity.getSystemService(ClipboardManager::class.java)
-                runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("link", link.url)) }
-            }
             .create()
         question = dialog
         StyledDialogs.show(dialog)
