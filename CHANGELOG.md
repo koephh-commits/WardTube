@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.205
+- Improved: **new look for the "Download as" window** (`layout/dialog_download_options.xml`, `dialog_download_title.xml`, `chip_download.xml`,
+  `download/Downloader.kt`): a title with a download badge, each section in a rounded card, filled chips for the picked choice, icons on the type chips, a
+  switch for subtitles, a framed quality list, and a filled Download button beside an outlined Cancel button.
+- Changed: **the Back button now closes that window**, the same as Cancel. A tap outside it still does nothing.
+- **Not tried on a phone** (no Android SDK here; neither the resources nor the Kotlin were compiled).
+
 ## 2.6.202
 - Fixed: **the app opened with no internet kept saying "no internet connection" after the connection came back, and "Refresh" did not help**
   (`MainActivity.kt`, `AndroidManifest.xml`, `fastlane/.../248.txt`, `app/build.gradle.kts`). **Not tried on a phone** (no Android SDK here; the Kotlin was not

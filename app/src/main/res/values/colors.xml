@@ -82,4 +82,9 @@
     <color name="queueDivider">#1FFFFFFF</color>
     <color name="queueHandle">#4DFFFFFF</color>
     <color name="queueThumb">#26FFFFFF</color>
+
+    <!-- The "Download as" window: its background and the soft cards of its sections. -->
+    <color name="dlDialogBg">#FFFFFF</color>
+    <color name="dlCard">#F4F4F6</color>
+    <color name="dlStroke">#24000000</color>
 </resources>

@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Spinner
@@ -107,15 +108,16 @@ object Downloader {
             activity, view, DownloadOptions.fromJson(prefs.downloadOptionsJson),
             showScope = analysis.kind == PlaylistLinks.Kind.VIDEO_IN_LIST,
         )
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(when {
-                onOpenInApp != null -> R.string.shareChooseTitle
-                analysis.kind == PlaylistLinks.Kind.LIST -> R.string.downloadChooseList
-                else -> R.string.downloadChoose
-            })
+        val header = LayoutInflater.from(activity).inflate(R.layout.dialog_download_title, null)
+        header.findViewById<TextView>(R.id.tvDownloadTitle).setText(when {
+            onOpenInApp != null -> R.string.shareChooseTitle
+            analysis.kind == PlaylistLinks.Kind.LIST -> R.string.downloadChooseList
+            else -> R.string.downloadChoose
+        })
+        val dialog = MaterialAlertDialogBuilder(activity, R.style.DownloadDialog)
+            .setCustomTitle(header)
             .setView(view)
-            // Closed only by its Cancel / Download buttons: a tap outside must not drop the choices being made.
-            .setCancelable(false)
+            .setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_dl_dialog))
             .setPositiveButton(R.string.download) { _, _ ->
                 val options = ui.read()
                 prefs.downloadOptionsJson = options.copy(langs = "").toJson()
@@ -135,7 +137,15 @@ object Downloader {
                 probe?.cancel()
                 onClosed()
             }
+            // The Back button closes the window too, and does what Cancel does.
+            .setOnCancelListener {
+                probe?.cancel()
+                onClosed()
+            }
             .create()
+        // A tap outside must still not drop the choices being made.
+        // (Not setCancelable(false): that would turn Back off too.)
+        dialog.setCanceledOnTouchOutside(false)
         if (onOpenInApp != null) {
             showPlayCard(activity, view, isList = analysis.kind == PlaylistLinks.Kind.LIST) {
                 dialog.dismiss()
@@ -387,7 +397,7 @@ object Downloader {
         private val chipSub = root.findViewById<ChipGroup>(R.id.chipSubFormat)
         private val spVideo = root.findViewById<Spinner>(R.id.spVideoQuality)
         private val spAudio = root.findViewById<Spinner>(R.id.spAudioQuality)
-        private val cbSubs = root.findViewById<CheckBox>(R.id.cbWithSubs)
+        private val cbSubs = root.findViewById<CompoundButton>(R.id.cbWithSubs)
 
         private val sectionVideo = root.findViewById<android.view.View>(R.id.sectionVideo)
         private val sectionCodec = root.findViewById<android.view.View>(R.id.sectionCodec)
@@ -420,6 +430,7 @@ object Downloader {
                     MediaKind.FILE -> R.string.optKindVideo // not in the list
                 })
             }, kinds.indexOf(initial.kind))
+            addKindIcons()
             fill(chipContainer, containers.map { it.label }, containers.indexOf(initial.container))
             fill(chipCodec, listOf(
                 activity.getString(R.string.optCodecCompatible),
@@ -451,12 +462,29 @@ object Downloader {
 
         private fun fill(group: ChipGroup, labels: List<String>, selected: Int) {
             labels.forEachIndexed { index, label ->
-                val chip = LayoutInflater.from(activity).inflate(R.layout.chip_choice, group, false) as Chip
+                val chip = LayoutInflater.from(activity).inflate(R.layout.chip_download, group, false) as Chip
                 chip.id = android.view.View.generateViewId()
                 chip.text = label
                 chip.tag = index
                 group.addView(chip)
                 if (index == selected) group.check(chip.id)
+            }
+        }
+
+        /** A small picture on each type (video, audio, subtitles), coloured like the chip's own text. */
+        private fun addKindIcons() {
+            val density = activity.resources.displayMetrics.density
+            kinds.forEachIndexed { index, kind ->
+                val chip = chipKind.getChildAt(index) as Chip
+                chip.setChipIconResource(when (kind) {
+                    MediaKind.AUDIO -> R.drawable.ic_music_note_24dp
+                    MediaKind.SUBS -> R.drawable.ic_subtitles_24dp
+                    else -> R.drawable.ic_videocam_24dp
+                })
+                chip.chipIconTint = ContextCompat.getColorStateList(activity, R.color.dl_chip_text)
+                chip.chipIconSize = 18 * density
+                chip.iconStartPadding = 4 * density
+                chip.isChipIconVisible = true
             }
         }
 

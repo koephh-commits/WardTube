@@ -38,6 +38,46 @@
         <item name="android:textColor">?attr/colorSecondary</item>
     </style>
 
+    <!-- The "Download as" window: a filled Download button and an outlined Cancel button. -->
+    <style name="DownloadDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="buttonBarPositiveButtonStyle">@style/DownloadDialogConfirm</item>
+        <item name="buttonBarNegativeButtonStyle">@style/DownloadDialogCancel</item>
+    </style>
+
+    <style name="DownloadDialogConfirm" parent="Widget.MaterialComponents.Button.UnelevatedButton">
+        <item name="android:layout_marginStart">10dp</item>
+        <item name="android:minWidth">128dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">15sp</item>
+        <item name="backgroundTint">@color/colorAccent</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
+    <style name="DownloadDialogCancel" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:minWidth">96dp</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textSize">15sp</item>
+        <item name="strokeColor">@color/dlStroke</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
+    <!-- One section of that window: a soft rounded card. -->
+    <style name="DownloadCard">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:background">@drawable/bg_dl_card</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">14dp</item>
+    </style>
+
+    <style name="DownloadCardLabel" parent="DownloadSectionLabel">
+        <item name="android:layout_marginTop">0dp</item>
+        <item name="android:layout_marginBottom">6dp</item>
+        <item name="android:textAlignment">viewStart</item>
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+    </style>
+
     <!-- The browser screen: dark green from the first frame (no white flash while it opens). -->
     <!-- Built-in player: black, no action bar, over the status bar. -->
     <style name="PlayerTheme" parent="AppTheme">

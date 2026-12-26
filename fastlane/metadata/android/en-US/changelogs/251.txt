@@ -1,0 +1,1 @@
+Improved: a new look for the "Download as" window, and the Back button now closes it.

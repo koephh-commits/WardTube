@@ -27,4 +27,8 @@
     <color name="menuSwitchTrackOff">#6B6B70</color>
     <color name="playerRecommendedBg">#33201F</color>
     <color name="menuHandle">#55FFFFFF</color>
+
+    <color name="dlDialogBg">#1C1C1E</color>
+    <color name="dlCard">#29292C</color>
+    <color name="dlStroke">#2EFFFFFF</color>
 </resources>

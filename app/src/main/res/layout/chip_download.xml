@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A choice of the "Download as" window: a rounded pill, outlined until picked, then filled with the accent. -->
+<com.google.android.material.chip.Chip xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.MaterialComponents.Chip.Choice"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:textColor="@color/dl_chip_text"
+    android:textSize="14sp"
+    app:checkedIconEnabled="false"
+    app:chipBackgroundColor="@color/dl_chip_bg"
+    app:chipCornerRadius="12dp"
+    app:chipMinHeight="38dp"
+    app:chipStrokeColor="@color/dl_chip_stroke"
+    app:chipStrokeWidth="1dp" />
