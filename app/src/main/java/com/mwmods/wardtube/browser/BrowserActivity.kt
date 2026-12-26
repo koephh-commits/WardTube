@@ -3,6 +3,7 @@
 
 package com.mwmods.wardtube.browser
 
+import com.mwmods.wardtube.ui.StyledDialogs
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipData
@@ -974,14 +975,14 @@ class BrowserActivity : AppCompatActivity(), WebMedia.Host {
         }
         val name = knownName?.takeIf { it.isNotBlank() } ?: URLUtil.guessFileName(url, contentDisposition, mimeType)
         val referer = webView?.url
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.browserFileTitle)
+        val dialog = StyledDialogs.builder(this, StyledDialogs.header(this, getString(R.string.browserFileTitle), R.drawable.ic_file_24dp))
             .setMessage(name)
             .setPositiveButton(R.string.download) { _, _ ->
                 withPermissions { startFileDownload(url, userAgent, name, referer) }
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .create()
+        StyledDialogs.show(dialog)
     }
 
     /**
@@ -1036,14 +1037,14 @@ class BrowserActivity : AppCompatActivity(), WebMedia.Host {
 
     /** The site has no https version of the link: the person is told it is not secure and chooses to go on or cancel. */
     private fun confirmInsecure(url: String, userAgent: String?, name: String, referer: String?) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.browserInsecureTitle)
+        val dialog = StyledDialogs.builder(this, StyledDialogs.header(this, getString(R.string.browserInsecureTitle), R.drawable.ic_lock_24dp))
             .setMessage(getString(R.string.browserInsecureMessage, name))
             .setPositiveButton(R.string.browserInsecureProceed) { _, _ ->
                 enqueueFile(url, userAgent, name, referer, allowInsecure = true)
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .create()
+        StyledDialogs.show(dialog)
     }
 
     /**
@@ -1139,14 +1140,14 @@ class BrowserActivity : AppCompatActivity(), WebMedia.Host {
      * (YouTube's embed, for one) are exactly what yt-dlp understands, and only yt-dlp can tell.
      */
     private fun askToPlayFirst(frames: List<Detected>) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.browserPlayFirstTitle)
+        val dialog = StyledDialogs.builder(this, StyledDialogs.header(this, getString(R.string.browserPlayFirstTitle), R.drawable.ic_play_white_24dp))
             .setMessage(R.string.browserPlayFirstMessage)
             .setPositiveButton(android.R.string.ok, null)
             .setNeutralButton(R.string.browserPlayFirstTry) { _, _ ->
                 if (frames.size == 1) startDetected(frames[0]) else chooseDetected(frames)
             }
-            .show()
+            .create()
+        StyledDialogs.show(dialog)
     }
 
     private fun startDetected(item: Detected) {

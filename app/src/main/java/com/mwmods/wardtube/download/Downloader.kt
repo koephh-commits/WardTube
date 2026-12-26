@@ -3,14 +3,15 @@
 
 package com.mwmods.wardtube.download
 
+import com.mwmods.wardtube.ui.StyledDialogs
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.ImageView
@@ -29,8 +30,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.snackbar.Snackbar
 import com.mwmods.wardtube.Prefs
 import com.mwmods.wardtube.R
@@ -83,10 +82,8 @@ object Downloader {
         // A plain http link: nothing about it is encrypted. The person is told first and chooses to go on or cancel.
         // (Nothing is requested from the server for this, since a signed address may answer only once.)
         if (!insecureAccepted && UrlUtils.isInsecureWeb(videoUrl)) {
-            MaterialAlertDialogBuilder(activity)
-                .setTitle(R.string.browserInsecureTitle)
+            val warning = StyledDialogs.builder(activity, StyledDialogs.header(activity, activity.getString(R.string.browserInsecureTitle), R.drawable.ic_lock_24dp))
                 .setMessage(activity.getString(R.string.insecureDownloadMessage, RequestHeaders.display(videoUrl).take(300)))
-                .setCancelable(false)
                 .setPositiveButton(R.string.browserInsecureProceed) { _, _ ->
                     chooseAndStart(
                         activity, videoUrl, snackbarAnchor, title, direct,
@@ -94,7 +91,9 @@ object Downloader {
                     )
                 }
                 .setNegativeButton(android.R.string.cancel) { _, _ -> onClosed() }
-                .show()
+                .setOnCancelListener { onClosed() }
+                .create()
+            StyledDialogs.show(warning)
             return
         }
         val prefs = Prefs(activity)
@@ -111,16 +110,13 @@ object Downloader {
             activity, view, DownloadOptions.fromJson(prefs.downloadOptionsJson),
             showScope = analysis.kind == PlaylistLinks.Kind.VIDEO_IN_LIST,
         )
-        val header = LayoutInflater.from(activity).inflate(R.layout.dialog_download_title, null)
-        header.findViewById<TextView>(R.id.tvDownloadTitle).setText(when {
+        val heading = activity.getString(when {
             onOpenInApp != null -> R.string.shareChooseTitle
             analysis.kind == PlaylistLinks.Kind.LIST -> R.string.downloadChooseList
             else -> R.string.downloadChoose
         })
-        val dialog = MaterialAlertDialogBuilder(activity, R.style.DownloadDialog)
-            .setCustomTitle(header)
+        val dialog = StyledDialogs.builder(activity, StyledDialogs.header(activity, heading))
             .setView(view)
-            .setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_dl_dialog))
             .setPositiveButton(R.string.download) { _, _ ->
                 val options = ui.read()
                 prefs.downloadOptionsJson = options.copy(langs = "").toJson()
@@ -146,9 +142,6 @@ object Downloader {
                 onClosed()
             }
             .create()
-        // A tap outside must still not drop the choices being made.
-        // (Not setCancelable(false): that would turn Back off too.)
-        dialog.setCanceledOnTouchOutside(false)
         if (onOpenInApp != null) {
             showPlayCard(activity, view, isList = analysis.kind == PlaylistLinks.Kind.LIST) {
                 dialog.dismiss()
@@ -157,26 +150,7 @@ object Downloader {
                 onClosed()
             }
         }
-        dialog.show()
-        stretchButtons(dialog)
-    }
-
-    /** Cancel and Download share the width of the window equally. */
-    private fun stretchButtons(dialog: AlertDialog) {
-        val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE) ?: return
-        val bar = confirm.parent as? LinearLayout ?: return
-        for (i in 0 until bar.childCount) {
-            val child = bar.getChildAt(i)
-            if (child === confirm || child === dialog.getButton(AlertDialog.BUTTON_NEGATIVE)) {
-                child.layoutParams = (child.layoutParams as LinearLayout.LayoutParams).apply {
-                    width = 0
-                    weight = 1f
-                }
-            } else {
-                // The empty space and the unused third button would take a part of the width.
-                child.isVisible = false
-            }
-        }
+        StyledDialogs.show(dialog)
     }
 
     /**
@@ -283,9 +257,9 @@ object Downloader {
         val checked = BooleanArray(entries.size) { true }
         val adapter = EntryAdapter(activity, entries, checked)
 
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(info.title.ifBlank { activity.getString(R.string.listChoose) })
-            .setCancelable(false)
+        val header = StyledDialogs.header(activity, info.title.ifBlank { activity.getString(R.string.listChoose) }, R.drawable.ic_list_24dp)
+        val select = header.findViewById<Button>(R.id.btnDownloadSelect).apply { isVisible = true }
+        val dialog = StyledDialogs.builder(activity, header)
             // No click listener here: a dialog closes after a click on an item when it is given one.
             .setAdapter(adapter, null)
             .setPositiveButton(R.string.download) { _, _ ->
@@ -301,9 +275,8 @@ object Downloader {
                     }
                 }
             }
-            // The click listener is set after show(): a button given here would close the window.
-            .setNeutralButton(R.string.listSelectNone, null)
             .setNegativeButton(android.R.string.cancel) { _, _ -> onClosed() }
+            .setOnCancelListener { onClosed() }
             .create()
 
         fun refresh() {
@@ -312,16 +285,17 @@ object Downloader {
                 text = activity.getString(R.string.listDownloadCount, count)
                 isEnabled = count > 0
             }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.text =
+            select.text =
                 activity.getString(if (count == checked.size) R.string.listSelectNone else R.string.listSelectAll)
         }
         dialog.setOnShowListener {
+            dialog.listView.divider = null
             dialog.listView.setOnItemClickListener { _, _, position, _ ->
                 checked[position] = !checked[position]
                 adapter.notifyDataSetChanged()
                 refresh()
             }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            select.setOnClickListener {
                 val tickAll = checked.any { !it }
                 checked.fill(tickAll)
                 adapter.notifyDataSetChanged()
@@ -329,7 +303,7 @@ object Downloader {
             }
             refresh()
         }
-        dialog.show()
+        StyledDialogs.show(dialog)
         if (info.truncated) {
             Toast.makeText(activity, activity.getString(R.string.listTruncated, PlaylistLister.MAX_ENTRIES), Toast.LENGTH_LONG).show()
         }
@@ -354,6 +328,7 @@ object Downloader {
             row.findViewById<CheckBox>(R.id.cbEntry).isChecked = ticked
             // A video that is not ticked fades, so what will be downloaded stands out.
             row.alpha = if (ticked) 1f else 0.5f
+            row.isActivated = ticked
             row.findViewById<TextView>(R.id.tvEntryTitle).text = entry.title.ifBlank { entry.url }
             row.findViewById<TextView>(R.id.tvEntryMeta).apply {
                 text = entry.uploader
@@ -382,26 +357,17 @@ object Downloader {
         return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(Locale.ROOT, "%d:%02d", m, s)
     }
 
-    /** A window with a spinner and [text], closed only by Cancel: a stray tap or the Back button must not throw the work away. */
+    /** A window with a turning ring and [text], closed only by Cancel: a stray tap or the Back button must not throw the work away. */
     private fun showLoading(activity: AppCompatActivity, @StringRes text: Int, onCancel: () -> Unit): AlertDialog {
-        val density = activity.resources.displayMetrics.density
-        val pad = (24 * density).toInt()
-        val loadingView = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(pad, pad, pad, pad)
-            addView(CircularProgressIndicator(activity).apply { isIndeterminate = true })
-            addView(TextView(activity).apply {
-                setText(text)
-                textSize = 16f
-                setPadding(pad / 2, 0, 0, 0)
-            })
-        }
-        return MaterialAlertDialogBuilder(activity)
-            .setView(loadingView)
+        val view = LayoutInflater.from(activity).inflate(R.layout.dialog_download_loading, null)
+        view.findViewById<TextView>(R.id.tvDownloadLoading).setText(text)
+        val dialog = StyledDialogs.builder(activity)
+            .setView(view)
             .setCancelable(false)
             .setNegativeButton(android.R.string.cancel) { _, _ -> onCancel() }
-            .show()
+            .create()
+        StyledDialogs.show(dialog)
+        return dialog
     }
 
     /** The "Download" dialog: type, then only the settings that matter for that type. */
@@ -645,20 +611,12 @@ object Downloader {
         tracks: List<SubtitleOption>,
         onClosed: () -> Unit,
     ) {
-        val labels = tracks.map { option ->
-            val kind = when (option.kind) {
-                SubtitleOption.Kind.MANUAL -> R.string.subsManual
-                SubtitleOption.Kind.AUTO -> R.string.subsAuto
-                SubtitleOption.Kind.AUTO_TRANSLATED -> R.string.subsAutoTranslated
-            }
-            "${option.languageName} (${activity.getString(kind)})"
-        }.toTypedArray()
         // Pre-tick the first track so one tap on "Download" is enough for the common case.
         val checked = BooleanArray(tracks.size).also { it[0] = true }
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.subsChoose)
-            .setCancelable(false)
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+        val adapter = SubtitleAdapter(activity, tracks, checked)
+        val dialog = StyledDialogs.builder(activity, StyledDialogs.header(activity, activity.getString(R.string.subsChoose), R.drawable.ic_subtitles_24dp))
+            // No click listener here: a dialog closes after a click on an item when it is given one.
+            .setAdapter(adapter, null)
             .setPositiveButton(R.string.download) { _, _ ->
                 val langs = tracks.filterIndexed { i, _ -> checked[i] }.joinToString(",") { it.code }
                 if (langs.isEmpty() && options.isSubsOnly) {
@@ -675,7 +633,45 @@ object Downloader {
                 }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ -> onClosed() }
-            .show()
+            .setOnCancelListener { onClosed() }
+            .create()
+        dialog.setOnShowListener {
+            dialog.listView.divider = null
+            dialog.listView.setOnItemClickListener { _, _, position, _ ->
+                checked[position] = !checked[position]
+                adapter.notifyDataSetChanged()
+            }
+        }
+        StyledDialogs.show(dialog)
+    }
+
+    /** A row for each subtitle language. [checked] is shared with the dialog, which flips it and asks for a redraw. */
+    private class SubtitleAdapter(
+        private val context: Context,
+        private val tracks: List<SubtitleOption>,
+        private val checked: BooleanArray,
+    ) : BaseAdapter() {
+
+        override fun getCount(): Int = tracks.size
+        override fun getItem(position: Int): Any = tracks[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: android.view.View?, parent: ViewGroup): android.view.View {
+            val row = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_dl_sub, parent, false)
+            val track = tracks[position]
+            val ticked = checked[position]
+            row.findViewById<TextView>(R.id.tvSubName).text = track.languageName
+            row.findViewById<TextView>(R.id.tvSubKind).setText(when (track.kind) {
+                SubtitleOption.Kind.MANUAL -> R.string.subsManual
+                SubtitleOption.Kind.AUTO -> R.string.subsAuto
+                SubtitleOption.Kind.AUTO_TRANSLATED -> R.string.subsAutoTranslated
+            })
+            row.findViewById<ImageView>(R.id.ivSubTick).visibility =
+                if (ticked) android.view.View.VISIBLE else android.view.View.INVISIBLE
+            row.isActivated = ticked
+            row.isSelected = ticked
+            return row
+        }
     }
 
     /** Manual engine update (menu). Reports the result in a snackbar. */

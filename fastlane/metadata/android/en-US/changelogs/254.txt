@@ -1,0 +1,1 @@
+Improved: the download windows of the menu, browser and Library share one new look.

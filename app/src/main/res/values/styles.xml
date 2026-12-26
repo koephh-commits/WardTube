@@ -42,6 +42,7 @@
     <style name="DownloadDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
         <item name="buttonBarPositiveButtonStyle">@style/DownloadDialogConfirm</item>
         <item name="buttonBarNegativeButtonStyle">@style/DownloadDialogCancel</item>
+        <item name="buttonBarNeutralButtonStyle">@style/DownloadDialogCancel</item>
     </style>
 
     <style name="DownloadDialogConfirm" parent="Widget.MaterialComponents.Button.UnelevatedButton">
@@ -61,6 +62,15 @@
         <item name="strokeColor">@color/dlStroke</item>
         <item name="cornerRadius">24dp</item>
         <item name="android:minHeight">52dp</item>
+    </style>
+
+    <!-- The menu of a downloaded file: rounded like the windows. -->
+    <style name="DownloadPopupOverlay" parent="">
+        <item name="popupMenuStyle">@style/DownloadPopupMenu</item>
+    </style>
+
+    <style name="DownloadPopupMenu" parent="Widget.MaterialComponents.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_dl_popup</item>
     </style>
 
     <!-- One section of that window, set apart by space alone (no box around it). -->

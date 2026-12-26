@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.6.209
+- Changed: **the Back button no longer closes "Looking for subtitles" or "Reading the list"**; they close by Cancel only, as before 2.6.207
+  (`download/Downloader.kt`). **Not tried on a phone.**
+
+## 2.6.208
+- Improved: **the other windows about downloading have the same look** (new `ui/StyledDialogs.kt`): the menu's "what to download" and "no video", the
+  browser's file download, insecure download and "play the video first", and the Library's download error, download settings, rename, delete, all files
+  access and the menu of a file.
+- Changed: the Back button closes each of them; a tap outside does nothing.
+- **Not tried on a phone** (no Android SDK here; neither the resources nor the Kotlin were compiled).
+
+## 2.6.207
+- Improved: **the other windows of the download flow now look like "Download as"** (`download/Downloader.kt`, `layout/dialog_download_loading.xml`,
+  `item_dl_sub.xml`, `dialog_download_title.xml`, `item_playlist_entry.xml`): looking for subtitles, reading a playlist, choosing subtitle languages,
+  choosing a playlist's videos ("select all" moved to the title line) and the warning about an insecure link.
+- Changed: **the Back button closes each of them**, the same as Cancel; a tap outside still does nothing.
+- **Not tried on a phone** (no Android SDK here; neither the resources nor the Kotlin were compiled).
+
 ## 2.6.206
 - Improved: **the "Download as" window again** (`layout/dialog_download_options.xml`, `item_dl_kind.xml`, `item_dl_quality*.xml`,
   `download/Downloader.kt`): no boxes around the sections; the type is one switch of three equal parts; the formats stand in an even grid; fully rounded

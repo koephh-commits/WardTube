@@ -3,6 +3,8 @@
 
 package com.mwmods.wardtube.ui
 
+import androidx.core.view.isVisible
+import android.widget.Button
 import android.Manifest
 import android.app.Activity
 import android.app.RecoverableSecurityException
@@ -50,7 +52,6 @@ import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.mwmods.wardtube.Prefs
 import com.mwmods.wardtube.R
@@ -420,12 +421,12 @@ class LibraryActivity : AppCompatActivity() {
         val prefs = Prefs(this)
         if (!Permissions.canRequestAllFiles() || Permissions.hasAllFiles() || prefs.allFilesAsked) return
         prefs.allFilesAsked = true
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.allFilesTitle)
+        val dialog = StyledDialogs.builder(this, StyledDialogs.header(this, getString(R.string.allFilesTitle), R.drawable.ic_file_24dp))
             .setMessage(R.string.allFilesMessage)
             .setPositiveButton(R.string.allFilesAllow) { _, _ -> openAllFilesSettings() }
             .setNegativeButton(R.string.allFilesLater, null)
-            .show()
+            .create()
+        StyledDialogs.show(dialog)
     }
 
     // ---- Loading ----
@@ -754,23 +755,38 @@ class LibraryActivity : AppCompatActivity() {
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setPadding(padding, padding / 2, padding, padding / 2)
         }
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.downloadErrorTitle)
-            .setView(ScrollView(this).apply { addView(text) })
+        val header = StyledDialogs.header(this, getString(R.string.downloadErrorTitle), R.drawable.ic_error_24dp)
+        val margin = (16 * resources.displayMetrics.density).toInt()
+        val box = FrameLayout(this).apply {
+            setPadding(margin, margin / 2, margin, 0)
+            addView(ScrollView(this@LibraryActivity).apply {
+                setBackgroundResource(R.drawable.bg_dl_box)
+                addView(text)
+            })
+        }
+        val builder = StyledDialogs.builder(this, header)
+            .setView(box)
             .setPositiveButton(android.R.string.copy) { _, _ ->
                 val clipboard = getSystemService(ClipboardManager::class.java)
                 clipboard?.setPrimaryClip(ClipData.newPlainText(getString(R.string.downloadErrorTitle), report))
                 toast(getString(R.string.downloadErrorCopied))
             }
             .setNegativeButton(R.string.close, null)
+        val dialog = builder.create()
         // The engine is only updated when the person asks (unless automatic updating is on), and an outdated engine is
-        // the usual reason a video fails: offer the update right here, then Retry on the card. Not for plain files.
+        // the usual reason a video fails: offer the update right here (on the title line), then Retry on the card. Not
+        // for plain files.
         if (!job.options.isFile) {
-            dialog.setNeutralButton(R.string.updateEngineShort) { _, _ ->
-                Downloader.updateEngine(this, findViewById(android.R.id.content))
+            header.findViewById<Button>(R.id.btnDownloadSelect).apply {
+                isVisible = true
+                setText(R.string.updateEngineShort)
+                setOnClickListener {
+                    dialog.dismiss()
+                    Downloader.updateEngine(this@LibraryActivity, this@LibraryActivity.findViewById(android.R.id.content))
+                }
             }
         }
-        dialog.show()
+        StyledDialogs.show(dialog)
     }
 
     // ---- Download settings ----
@@ -818,17 +834,17 @@ class LibraryActivity : AppCompatActivity() {
         }
         showTotal()
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.downloadSettings)
+        val dialog = StyledDialogs.builder(this, StyledDialogs.header(this, getString(R.string.downloadSettings), R.drawable.ic_tune_24dp))
             .setView(view)
             .setPositiveButton(R.string.close, null)
-            .show()
+            .create()
+        StyledDialogs.show(dialog)
     }
 
     /** One choice chip for each of [labels]; tapping one reports its position. */
     private fun fillChips(group: ChipGroup, labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
         labels.forEachIndexed { index, label ->
-            val chip = layoutInflater.inflate(R.layout.chip_choice, group, false) as Chip
+            val chip = layoutInflater.inflate(R.layout.chip_download, group, false) as Chip
             chip.id = View.generateViewId()
             chip.text = label
             chip.setOnClickListener { onPick(index) }
@@ -972,14 +988,16 @@ class LibraryActivity : AppCompatActivity() {
             setSelection(0, base.length)
             hint = getString(R.string.renameHint)
             imeOptions = EditorInfo.IME_ACTION_DONE
+            setBackgroundResource(R.drawable.bg_dl_box)
+            val inside = (16 * resources.displayMetrics.density).toInt()
+            setPadding(inside, inside, inside, inside)
         }
         val margin = (20 * resources.displayMetrics.density).toInt()
         val box = FrameLayout(this).apply {
             setPadding(margin, margin / 2, margin, 0)
             addView(field, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.renameTitle)
+        val dialog = StyledDialogs.builder(this, StyledDialogs.header(this, getString(R.string.renameTitle), R.drawable.ic_edit_24dp))
             .setView(box)
             .setPositiveButton(R.string.rename) { _, _ ->
                 applyRename(item, field.text?.toString().orEmpty(), mayAsk = true)
@@ -987,7 +1005,7 @@ class LibraryActivity : AppCompatActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .create()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        dialog.show()
+        StyledDialogs.show(dialog)
         field.requestFocus()
     }
 
@@ -1028,18 +1046,19 @@ class LibraryActivity : AppCompatActivity() {
     /** One file: its name is in the question. Several: only how many. */
     private fun confirmDelete(items: List<DownloadItem>) {
         if (items.isEmpty()) return
-        val dialog = MaterialAlertDialogBuilder(this)
-        if (items.size == 1) {
-            dialog.setTitle(R.string.deleteConfirmTitle)
-                .setMessage("${items.first().name}\n\n${getString(R.string.deleteConfirmMessage)}")
+        val one = items.size == 1
+        val title = getString(if (one) R.string.deleteConfirmTitle else R.string.deleteConfirmManyTitle)
+        val message = if (one) {
+            "${items.first().name}\n\n${getString(R.string.deleteConfirmMessage)}"
         } else {
-            dialog.setTitle(R.string.deleteConfirmManyTitle)
-                .setMessage(resources.getQuantityString(R.plurals.deleteConfirmManyMessage, items.size, items.size))
+            resources.getQuantityString(R.plurals.deleteConfirmManyMessage, items.size, items.size)
         }
-        dialog
+        val dialog = StyledDialogs.builder(this, StyledDialogs.header(this, title, R.drawable.ic_delete_24dp))
+            .setMessage(message)
             .setPositiveButton(R.string.delete) { _, _ -> deleteItems(items) }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .create()
+        StyledDialogs.show(dialog)
     }
 
     /**

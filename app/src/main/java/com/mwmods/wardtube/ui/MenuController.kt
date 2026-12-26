@@ -716,8 +716,8 @@ class MenuController(
 
     /**
      * The choice between the video playing in the mini player and the list on the page: two rows in one card, in the
-     * style of the three-dots menu, each saying what it is. Like the other download dialogs it closes only through
-     * its own button, not by tapping outside or pressing Back.
+     * style of the three-dots menu, each saying what it is. Like the other download dialogs it closes through
+     * its own button or Back, not by tapping outside.
      */
     private fun askWhatToDownload(player: WebView, videoUrl: String, listUrl: String, action: (String) -> Unit) {
         val title = player.title.orEmpty()
@@ -726,11 +726,9 @@ class MenuController(
             .trim()
             .take(70)
         val content = activity.layoutInflater.inflate(R.layout.dialog_download_choice, null)
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(R.string.downloadChoiceTitle)
+        val dialog = StyledDialogs.builder(activity, StyledDialogs.header(activity, activity.getString(R.string.downloadChoiceTitle)))
             .setView(content)
             .setNegativeButton(android.R.string.cancel, null)
-            .setCancelable(false)
             .create()
         fillChoiceRow(
             content.findViewById(R.id.choicePlaying),
@@ -752,7 +750,7 @@ class MenuController(
             dialog.dismiss()
             action(listUrl)
         }
-        dialog.show()
+        StyledDialogs.show(dialog)
     }
 
     /** One row of the choice dialog: its tinted icon, [title], the line under it ([subtitle], none when null) and an arrow. */
@@ -790,11 +788,14 @@ class MenuController(
         if (url != null && (shortUrl != null || UrlUtils.isWatchPage(url))) {
             action(url)
         } else {
-            AlertDialog.Builder(activity)
-                .setTitle(R.string.error_no_video)
+            val dialog = StyledDialogs.builder(
+                activity,
+                StyledDialogs.header(activity, activity.getString(R.string.error_no_video), R.drawable.ic_error_24dp),
+            )
                 .setMessage(noVideoMessage)
                 .setPositiveButton(android.R.string.ok, null)
-                .show()
+                .create()
+            StyledDialogs.show(dialog)
         }
     }
 

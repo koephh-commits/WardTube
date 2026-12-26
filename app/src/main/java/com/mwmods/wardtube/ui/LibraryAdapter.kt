@@ -3,6 +3,7 @@
 
 package com.mwmods.wardtube.ui
 
+import androidx.appcompat.view.ContextThemeWrapper
 import android.content.res.ColorStateList
 import android.text.format.Formatter
 import android.view.LayoutInflater
@@ -218,7 +219,7 @@ class LibraryAdapter(
             }
             bindSelection(item)
             more.setOnClickListener { anchor ->
-                PopupMenu(anchor.context, anchor).apply {
+                PopupMenu(ContextThemeWrapper(anchor.context, R.style.DownloadPopupOverlay), anchor).apply {
                     // The player chooser, even when a choice is kept: only for what a player opens (not a lyrics file).
                     if (category == MediaCategory.VIDEO || category == MediaCategory.AUDIO) {
                         menu.add(0, MENU_PLAY_WITH, 0, R.string.playWith)

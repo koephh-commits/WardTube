@@ -1,0 +1,1 @@
+Improved: the subtitle and playlist windows now match the "Download as" window.

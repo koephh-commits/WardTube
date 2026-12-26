@@ -1,0 +1,1 @@
+The subtitle search and list reading windows close by Cancel only again.
