@@ -488,6 +488,14 @@ object Downloader {
     private fun showLoading(activity: AppCompatActivity, @StringRes text: Int, onCancel: () -> Unit): AlertDialog {
         val view = LayoutInflater.from(activity).inflate(R.layout.dialog_download_loading, null)
         view.findViewById<TextView>(R.id.tvDownloadLoading).setText(text)
+        // The ring stops when the screen goes off and does not start again by itself: hiding it and showing it does that.
+        val ring = view.findViewById<android.view.View>(R.id.ringDownloadLoading)
+        view.viewTreeObserver.addOnWindowFocusChangeListener { focused ->
+            if (focused) {
+                ring.visibility = android.view.View.INVISIBLE
+                ring.visibility = android.view.View.VISIBLE
+            }
+        }
         val dialog = StyledDialogs.builder(activity)
             .setView(view)
             .setCancelable(false)

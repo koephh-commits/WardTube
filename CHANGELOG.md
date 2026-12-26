@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.213
+- Fixed: **the ring of "Reading the list" and "Looking for subtitles" stayed still after the screen was turned off and on**
+  (`download/Downloader.kt`, `layout/dialog_download_loading.xml`). **Not compiled or tried on a phone here.**
+
 ## 2.6.212
 - Improved: **dragging to tick videos of a playlist is smoother** (`download/Downloader.kt`): only the ticks are repainted, and the list scrolls
   once per screen frame, faster nearer the edge. **Not compiled or tried on a phone here.**
