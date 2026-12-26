@@ -2165,6 +2165,19 @@
   }, true);
 
   window.__wardtube = {
+    /**
+     * The playlist of the video on view, or ''. From the address, else from the list panel found in the page's own data
+     * (only when that panel holds this video). The app asks before a download.
+     */
+    listId: function () {
+      try {
+        var cur = currentId();
+        if (!cur) return '';
+        var list = currentList();
+        if (list) return list;
+        return queue.list && queue.ids.indexOf(cur) >= 0 ? queue.list : '';
+      } catch (e) { return ''; }
+    },
     /** The video on view (see currentVideo). */
     video: function () {
       try { return currentVideo(); } catch (e) { return null; }

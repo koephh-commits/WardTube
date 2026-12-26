@@ -28,6 +28,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import com.mwmods.wardtube.R
 import com.mwmods.wardtube.util.UrlUtils
+import com.mwmods.wardtube.util.VideoLinks
 import com.mwmods.wardtube.web.BackgroundWebView
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -481,7 +482,10 @@ class PlayerHost(
         val current = webView
         if (current != null && mode != Mode.NONE) {
             val id = UrlUtils.videoId(url)
-            val sameVideo = id != null && id == UrlUtils.videoId(lastUrl) && !hasStartTime(url)
+            // The same video opened from a playlist it was not opened from before is loaded again, with its list.
+            val list = VideoLinks.listId(url)
+            val sameVideo = id != null && id == UrlUtils.videoId(lastUrl) && !hasStartTime(url) &&
+                (list == null || list == VideoLinks.listId(lastUrl))
             if (!sameVideo) {
                 lastUrl = url
                 current.loadUrl(url)

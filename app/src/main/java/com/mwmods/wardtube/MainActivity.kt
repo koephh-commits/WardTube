@@ -32,7 +32,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Rational
 import android.view.MotionEvent
-import android.view.ContextMenu
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -81,6 +80,7 @@ import com.mwmods.wardtube.util.CookieHelper
 import com.mwmods.wardtube.util.Permissions
 import com.mwmods.wardtube.util.PlaylistLinks
 import com.mwmods.wardtube.util.UrlUtils
+import com.mwmods.wardtube.util.VideoLinks
 import com.mwmods.wardtube.web.BackgroundWebView
 import com.mwmods.wardtube.web.ErrorKind
 import com.mwmods.wardtube.web.KeepVisibleFrameLayout
@@ -1922,15 +1922,6 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
         }
     }
 
-    // ---- A long press on a video's picture or title ----
-    // The way into a download from a card, on the browsing page and in the player's page alike (see [VideoLongPress]).
-    // The system's context menu that a long press asks for is left empty: the app's own sheet is shown instead.
-
-    override fun onCreateContextMenu(menu: ContextMenu, v: View, menuInfo: ContextMenu.ContextMenuInfo?) {
-        super.onCreateContextMenu(menu, v, menuInfo)
-        if (v is WebView && ::videoLongPress.isInitialized) videoLongPress.onContextMenu(v)
-    }
-
     /**
      * May the sheet of a video open for a long press in [view]? Only in the page that can really be touched: the
      * browsing page lies under the full-screen player and under the Subscriptions screen, and the player's page is
@@ -1963,8 +1954,27 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
             if (state?.isLive == true) {
                 Snackbar.make(appWindow, R.string.liveNotDownloadable, Snackbar.LENGTH_LONG).show()
             } else {
-                beginDownload(url)
+                withPlaylist(url) { beginDownload(it) }
             }
+        }
+    }
+
+    /**
+     * Adds the playlist of the player's video to [url], so the download window offers "this video or the whole
+     * playlist". The address may not carry it (the in-page button sends the video id only), so the page is asked too.
+     */
+    private fun withPlaylist(url: String, done: (String) -> Unit) {
+        val player = playerHost.webView
+        val id = UrlUtils.videoId(url)
+        if (player == null || id == null || id != UrlUtils.videoId(player.url)) {
+            done(url)
+            return
+        }
+        val fromAddress = VideoLinks.listId(url) ?: VideoLinks.listId(player.url)
+        player.evaluateJavascript("(window.__wardtube&&window.__wardtube.listId&&window.__wardtube.listId())||''") { raw ->
+            if (isDestroyed) return@evaluateJavascript
+            val fromPage = raw?.trim('"')?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{2,}")) }
+            done(VideoLinks.withList(url, fromAddress ?: fromPage))
         }
     }
 

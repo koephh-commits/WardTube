@@ -8,6 +8,7 @@ import android.os.Looper
 import android.webkit.JavascriptInterface
 import com.mwmods.wardtube.media.MediaPlayerService
 import com.mwmods.wardtube.util.UrlUtils
+import com.mwmods.wardtube.util.VideoLinks
 
 /**
  * What the page script (assets/wardtube/wardtube.js) can ask the app to do. Everything is checked here again,
@@ -150,8 +151,10 @@ class NativeBridge(
      * for a YouTube video id; two calls less than 0.6 s apart count as one.
      */
     @JavascriptInterface
-    fun menuDownload(kind: String?, id: String?, title: String?) {
-        val url = videoUrl(kind, id) ?: return
+    fun menuDownload(kind: String?, id: String?, title: String?, list: String?) {
+        val video = videoUrl(kind, id) ?: return
+        val playlist = list?.takeIf { kind != "shorts" && it.matches(Regex("[A-Za-z0-9_-]{2,}")) }
+        val url = VideoLinks.withList(video, playlist)
         if (!menuRowGapPassed()) return
         val name = title?.trim()?.take(MAX_TITLE_LENGTH)?.takeUnless { it.isEmpty() }
         main.post { onMenuRowDownload(url, name) }

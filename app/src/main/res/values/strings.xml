@@ -511,4 +511,6 @@
     <string name="playerChoiceRemember">Always use my choice</string>
     <string name="playerChoiceRememberHint">Change it later from the file\'s menu: Play with…</string>
     <string name="playerChoiceOpenFailed">Could not open it in %1$s. Playing it in the built-in player.</string>
+    <string name="longPressListTitle">Download this playlist or channel?</string>
+    <string name="longPressLinkTitle">Download the video in this link?</string>
 </resources>

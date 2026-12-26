@@ -105,7 +105,10 @@
 
     var h = a.getAttribute('href') || '';
     var m = /[?&]v=([A-Za-z0-9_-]{11})/.exec(h);
-    if (m && h.indexOf('/watch') !== -1) return { kind: 'video', id: m[1] };
+    if (m && h.indexOf('/watch') !== -1) {
+      var l = /[?&]list=([A-Za-z0-9_-]{2,})/.exec(h);
+      return { kind: 'video', id: m[1], list: l ? l[1] : '' };
+    }
     m = /\/shorts\/([A-Za-z0-9_-]{11})/.exec(h);
     if (m) return { kind: 'shorts', id: m[1] };
     return null;
@@ -119,6 +122,7 @@
       if (!v) continue;
       if (!first) first = v;
       else if (v.id !== first.id) return 'many';
+      else if (!first.list && v.list) first.list = v.list; // the picture has no list, the title link does
     }
     if (!first) { // no link and no picture: the data YouTube keeps on the card's element
         try {
@@ -503,7 +507,7 @@
     }
     if (rows.length) {
       var item = rows[0];
-      var info = { kind: last.v.kind, id: last.v.id, title: last.title, cur: !!last.cur };
+      var info = { kind: last.v.kind, id: last.v.id, title: last.title, cur: !!last.cur, list: last.v.list || '' };
       var row = null;
       try {
         row = build(item, info);
@@ -562,7 +566,7 @@
       var api = bridge();
       if (!api) return;
       if (info.cur && typeof api.menuDownloadCurrent === 'function') api.menuDownloadCurrent(info.kind, info.id);
-      else if (typeof api.menuDownload === 'function') api.menuDownload(info.kind, info.id, info.title || '');
+      else if (typeof api.menuDownload === 'function') api.menuDownload(info.kind, info.id, info.title || '', info.list || '');
     } catch (x) { /* the app is not there */ }
   }
 

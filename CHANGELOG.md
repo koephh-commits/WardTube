@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.210
+- Fixed: **downloading a video of a playlist offers "video or playlist"** from the in-page button, the card menu, the long press and the bar
+  (`MainActivity.withPlaylist`, `wardtube.js listId`, `VideoLinks`, `menu-download.js`, `NativeBridge`).
+- Fixed: the same video opened again from a playlist is loaded with its list (`PlayerHost.play`).
+- New: **a long press on a link** no longer drags or copies it; it asks to download a video, playlist, channel or other site's link, in the YouTube
+  screens and in the browser (`web/VideoLongPress.kt`, `BrowserActivity.kt`).
+- **Not compiled and not tried on a phone** (no Android SDK here).
+
 ## 2.6.209
 - Changed: **the Back button no longer closes "Looking for subtitles" or "Reading the list"**; they close by Cancel only, as before 2.6.207
   (`download/Downloader.kt`). **Not tried on a phone.**

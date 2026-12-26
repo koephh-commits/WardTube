@@ -3,31 +3,38 @@
 
 package com.mwmods.wardtube.web
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.webkit.WebView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.mwmods.wardtube.R
+import com.mwmods.wardtube.ui.StyledDialogs
 import com.mwmods.wardtube.ui.VideoSheet
+import com.mwmods.wardtube.util.PlaylistLinks
+import com.mwmods.wardtube.util.ShareLinks
 import com.mwmods.wardtube.util.VideoLinks
 import org.json.JSONObject
 import org.json.JSONTokener
 
 /**
- * Download from anywhere a video is listed: a long press on a video's picture or title opens a sheet with the video and
- * its "Download video" button ([VideoSheet]). That is the way into a download from a card, in the browsing page and in
- * the player's page (the list under the video) alike. (The other way, the "Download video" row in the menu of a card's
- * three dots, is put there by the page script menu-download.js and does not come through here.)
+ * What a long press on a link or a picture does, in every page of the app. The WebView's own behaviour (the link floating
+ * under the finger, or being copied) is turned off, and the link is read instead:
+ *  - a YouTube video: its sheet with the "Download video" button ([VideoSheet]);
+ *  - a playlist or a channel: a window that asks whether to download it;
+ *  - a link of another site: a window that asks whether to download what is there (yt-dlp finds out what it is);
+ *  - anything else (a YouTube page that is not a video, a bare home page, a picture): nothing.
+ * A long press on plain text or in a text field is left to the system.
  *
- * It is NouTube's way (`NouTubeView.onCreateContextMenu`, `content/link-title.ts`): Android's own hit test of the WebView
- * says which link is under the finger, whatever the page is made of, and the video is that link's. So nothing here looks
- * at how YouTube builds a card, its three dots or its menu, and nothing needs the page script. The only thing read from
- * the page is the card's title (see [TITLE_JS]), and a page that does not answer only costs the sheet its title.
- *
- * A WebView is given to [attach]; the activity forwards its `onCreateContextMenu` to [onContextMenu]. The system's own
- * context menu is left empty on purpose (an empty one is not shown): the sheet takes its place.
+ * Android's own hit test of the WebView says which link is under the finger, whatever the page is made of. A WebView is
+ * given to [attach] before it loads its first page.
  */
 class VideoLongPress(
     private val activity: AppCompatActivity,
@@ -45,28 +52,38 @@ class VideoLongPress(
     /** Counts the long presses: the answer of an older one (the link of a picture, the card's title) is dropped. */
     private var press = 0
 
-    /** Long presses on [view] are reported to the activity's `onCreateContextMenu`. */
+    /** The open question about a list or another site's link. */
+    private var question: AlertDialog? = null
+
+    /** Takes over long presses on [view], and stops its pages from letting a link or picture be dragged. */
     fun attach(view: WebView) {
-        activity.registerForContextMenu(view)
+        view.setOnLongClickListener { onLongPress(view) }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            runCatching { WebViewCompat.addDocumentStartJavaScript(view, NO_DRAG_JS, setOf("*")) }
+        }
     }
 
-    /** A long press on [view]: when the link under the finger is a video's, its sheet opens. */
-    fun onContextMenu(view: WebView) {
-        if (activity.isDestroyed || sheet.isShowing || !canOpen(view)) return
-        val current = ++press
+    /** True when the press was on a link or a picture: it is then used up, and the WebView does nothing with it. */
+    private fun onLongPress(view: WebView): Boolean {
         val result = view.hitTestResult
-        when (result.type) {
-            WebView.HitTestResult.SRC_ANCHOR_TYPE -> result.extra?.let { open(view, it, null, current) }
-            WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
-                // The address of the link around a picture comes a moment later (the extra of this type is the picture's).
-                val answer = Message.obtain(Handler(Looper.getMainLooper()) { message ->
-                    val link = message.data?.getString("url")
-                    if (link != null) open(view, link, message.data?.getString("title"), current)
-                    true
-                })
-                view.requestFocusNodeHref(answer)
-            }
+        val type = result.type
+        if (type != WebView.HitTestResult.SRC_ANCHOR_TYPE && type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
+            return type == WebView.HitTestResult.IMAGE_TYPE
         }
+        if (activity.isDestroyed || sheet.isShowing || question?.isShowing == true || !canOpen(view)) return true
+        val current = ++press
+        if (type == WebView.HitTestResult.SRC_ANCHOR_TYPE) {
+            result.extra?.let { open(view, it, null, current) }
+        } else {
+            // The address of the link around a picture comes a moment later (the extra of this type is the picture's).
+            val answer = Message.obtain(Handler(Looper.getMainLooper()) { message ->
+                val link = message.data?.getString("url")
+                if (link != null) open(view, link, message.data?.getString("title"), current)
+                true
+            })
+            view.requestFocusNodeHref(answer)
+        }
+        return true
     }
 
     private fun showSheet(view: WebView, video: VideoLinks.Video, title: String?) {
@@ -79,8 +96,31 @@ class VideoLongPress(
         )
     }
 
+    /** A playlist, a channel or another site's link: the person is asked first. */
+    private fun ask(view: WebView, link: ShareLinks.Link) {
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        val isList = PlaylistLinks.analyze(link.url).kind == PlaylistLinks.Kind.LIST
+        val heading = activity.getString(if (isList) R.string.longPressListTitle else R.string.longPressLinkTitle)
+        val dialog = StyledDialogs.builder(activity, StyledDialogs.header(activity, heading))
+            .setMessage(link.url.take(MAX_SHOWN_LINK))
+            .setPositiveButton(R.string.download) { _, _ -> onDownload(link.url, null) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.omniboxCopy) { _, _ ->
+                val clipboard = activity.getSystemService(ClipboardManager::class.java)
+                runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("link", link.url)) }
+            }
+            .create()
+        question = dialog
+        StyledDialogs.show(dialog)
+    }
+
     private fun open(view: WebView, link: String, focusedTitle: String?, current: Int) {
-        val video = VideoLinks.parse(link) ?: return
+        if (current != press || activity.isDestroyed || !canOpen(view)) return
+        val video = VideoLinks.parse(link)
+        if (video == null) {
+            ShareLinks.classify(link)?.let { ask(view, it) }
+            return
+        }
         var opened = false
         fun show(title: String?) {
             if (opened || current != press || activity.isDestroyed || sheet.isShowing || !canOpen(view)) return
@@ -109,6 +149,17 @@ class VideoLongPress(
 
     private companion object {
         const val TITLE_WAIT_MS = 350L
+        const val MAX_SHOWN_LINK = 300
+
+        /** Links and pictures cannot be dragged, selected or raise the browser's own callout. Text stays as it is. */
+        const val NO_DRAG_JS = "(function(){try{" +
+            "window.addEventListener('dragstart',function(e){var t=e.target;t=t&&t.nodeType===3?t.parentNode:t;" +
+            "if(t&&t.closest&&t.closest('a,img,video'))e.preventDefault();},true);" +
+            "var add=function(){var s=document.createElement('style');" +
+            "s.textContent='a,a *,img{-webkit-user-drag:none!important;-webkit-user-select:none!important;" +
+            "-webkit-touch-callout:none!important}';(document.head||document.documentElement).appendChild(s);};" +
+            "if(document.documentElement)add();else document.addEventListener('DOMContentLoaded',add);" +
+            "}catch(e){}})()"
         const val MAX_TITLE = 200
         val BADGE = Regex("^(?:\\d+:)*\\d+\$|^live\$", RegexOption.IGNORE_CASE)
 

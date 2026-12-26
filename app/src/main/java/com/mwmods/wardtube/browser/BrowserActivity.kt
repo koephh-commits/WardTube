@@ -73,6 +73,7 @@ import com.mwmods.wardtube.util.CookieHelper
 import com.mwmods.wardtube.util.Permissions
 import com.mwmods.wardtube.util.ShareLinks
 import com.mwmods.wardtube.util.UrlUtils
+import com.mwmods.wardtube.web.VideoLongPress
 import com.mwmods.wardtube.web.WebMedia
 import java.net.HttpURLConnection
 import java.net.URL
@@ -751,9 +752,27 @@ class BrowserActivity : AppCompatActivity(), WebMedia.Host {
         historyScreen.launch(Intent(this, HistoryActivity::class.java))
     }
 
+    /** A long press on a link: asks to download it (see [VideoLongPress]). Made on first use, once [root] is there. */
+    private val longPress by lazy {
+        VideoLongPress(
+            activity = this,
+            snackbarAnchor = root,
+            canOpen = { it.isShown },
+            onDownload = { url, title -> withPermissions { Downloader.chooseAndStart(this, url, root, title) } },
+            onShare = { link, title ->
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, title)
+                    .putExtra(Intent.EXTRA_TEXT, link)
+                startActivity(Intent.createChooser(send, getString(R.string.share_with)))
+            },
+        )
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(): WebView {
         val web = WebView(this)
+        longPress.attach(web)
         web.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         web.setBackgroundColor(Color.WHITE)
         web.settings.apply {

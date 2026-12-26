@@ -517,4 +517,6 @@
     <string name="playerChoiceRemember">استخدم اختياري دائمًا</string>
     <string name="playerChoiceRememberHint">يمكنك تغييره لاحقًا من قائمة الملف: تشغيل بواسطة…</string>
     <string name="playerChoiceOpenFailed">تعذّر الفتح في %1$s. سيُشغَّل في المشغّل المدمج.</string>
+    <string name="longPressListTitle">هل تريد تنزيل قائمة التشغيل أو القناة؟</string>
+    <string name="longPressLinkTitle">هل تريد تنزيل الفيديو الموجود في هذا الرابط؟</string>
 </resources>
