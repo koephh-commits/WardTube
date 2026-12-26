@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.206
+- Improved: **the "Download as" window again** (`layout/dialog_download_options.xml`, `item_dl_kind.xml`, `item_dl_quality*.xml`,
+  `download/Downloader.kt`): no boxes around the sections; the type is one switch of three equal parts; the formats stand in an even grid; fully rounded
+  chips, fields and buttons; Cancel and Download share the width; the quality list has rounded corners, with the picked quality tinted and ticked.
+- **Not tried on a phone** (no Android SDK here; neither the resources nor the Kotlin were compiled).
+
 ## 2.6.205
 - Improved: **new look for the "Download as" window** (`layout/dialog_download_options.xml`, `dialog_download_title.xml`, `chip_download.xml`,
   `download/Downloader.kt`): a title with a download badge, each section in a rounded card, filled chips for the picked choice, icons on the type chips, a

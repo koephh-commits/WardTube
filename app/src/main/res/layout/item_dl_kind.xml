@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One part of the type switch (video / audio / subtitles): a picture over its name. -->
+<RadioButton xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:background="@drawable/bg_dl_segment"
+    android:button="@null"
+    android:drawablePadding="2dp"
+    android:drawableTint="@color/dl_chip_text"
+    android:gravity="center"
+    android:paddingTop="10dp"
+    android:paddingBottom="8dp"
+    android:textAlignment="center"
+    android:textColor="@color/dl_chip_text"
+    android:textSize="13sp"
+    android:textStyle="bold" />

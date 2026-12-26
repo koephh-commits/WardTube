@@ -15,12 +15,15 @@ import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -155,6 +158,25 @@ object Downloader {
             }
         }
         dialog.show()
+        stretchButtons(dialog)
+    }
+
+    /** Cancel and Download share the width of the window equally. */
+    private fun stretchButtons(dialog: AlertDialog) {
+        val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE) ?: return
+        val bar = confirm.parent as? LinearLayout ?: return
+        for (i in 0 until bar.childCount) {
+            val child = bar.getChildAt(i)
+            if (child === confirm || child === dialog.getButton(AlertDialog.BUTTON_NEGATIVE)) {
+                child.layoutParams = (child.layoutParams as LinearLayout.LayoutParams).apply {
+                    width = 0
+                    weight = 1f
+                }
+            } else {
+                // The empty space and the unused third button would take a part of the width.
+                child.isVisible = false
+            }
+        }
     }
 
     /**
@@ -390,7 +412,7 @@ object Downloader {
         showScope: Boolean = false,
     ) {
         private val chipScope = root.findViewById<ChipGroup>(R.id.chipScope)
-        private val chipKind = root.findViewById<ChipGroup>(R.id.chipKind)
+        private val chipKind = root.findViewById<RadioGroup>(R.id.chipKind)
         private val chipContainer = root.findViewById<ChipGroup>(R.id.chipContainer)
         private val chipCodec = root.findViewById<ChipGroup>(R.id.chipCodec)
         private val chipAudio = root.findViewById<ChipGroup>(R.id.chipAudioFormat)
@@ -422,43 +444,48 @@ object Downloader {
                 activity.getString(R.string.optScopeVideo),
                 activity.getString(R.string.optScopeList),
             ), 0)
-            fill(chipKind, kinds.map {
-                activity.getString(when (it) {
-                    MediaKind.VIDEO -> R.string.optKindVideo
-                    MediaKind.AUDIO -> R.string.optKindAudio
-                    MediaKind.SUBS -> R.string.optKindSubs
-                    MediaKind.FILE -> R.string.optKindVideo // not in the list
-                })
-            }, kinds.indexOf(initial.kind))
-            addKindIcons()
+            fillKinds(kinds.indexOf(initial.kind))
             fill(chipContainer, containers.map { it.label }, containers.indexOf(initial.container))
             fill(chipCodec, listOf(
                 activity.getString(R.string.optCodecCompatible),
                 activity.getString(R.string.optCodecBest),
             ), if (initial.compatibleCodec) 0 else 1)
             fill(chipAudio, audioCodecs.map { it.label }, audioCodecs.indexOf(initial.audioCodec))
+            evenColumns(chipAudio, 4)
+            evenColumns(chipContainer, containers.size)
             fill(chipSub, subFormats.map { it.uppercase() }, subFormats.indexOf(initial.subFormat).coerceAtLeast(0))
 
-            spVideo.adapter = spinnerAdapter(VIDEO_HEIGHTS.map {
+            spVideo.adapter = spinnerAdapter(spVideo, VIDEO_HEIGHTS.map {
                 if (it == 0) activity.getString(R.string.optBest) else "${it}p"
             })
             spVideo.setSelection(VIDEO_HEIGHTS.indexOf(initial.maxHeight).takeIf { it >= 0 } ?: 4)
-            spAudio.adapter = spinnerAdapter(AUDIO_KBPS.map {
+            spAudio.adapter = spinnerAdapter(spAudio, AUDIO_KBPS.map {
                 if (it == 0) activity.getString(R.string.optBest) else "$it kbps"
             })
             spAudio.setSelection(AUDIO_KBPS.indexOf(initial.audioKbps).coerceAtLeast(0))
             cbSubs.isChecked = initial.withSubs
 
             val refresh = { updateVisibility() }
-            chipKind.setOnCheckedStateChangeListener { _, _ -> refresh() }
+            chipKind.setOnCheckedChangeListener { _, _ -> refresh() }
             chipContainer.setOnCheckedStateChangeListener { _, _ -> refresh() }
             chipAudio.setOnCheckedStateChangeListener { _, _ -> refresh() }
             cbSubs.setOnCheckedChangeListener { _, _ -> refresh() }
             updateVisibility()
         }
 
-        private fun spinnerAdapter(items: List<String>) =
-            ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, items)
+        /** The quality field and its list: rounded rows, the picked one tinted and ticked. */
+        private fun spinnerAdapter(spinner: Spinner, items: List<String>) =
+            object : ArrayAdapter<String>(activity, R.layout.item_dl_quality_selected, items) {
+                override fun getDropDownView(position: Int, convertView: android.view.View?, parent: ViewGroup): android.view.View {
+                    val row = (convertView
+                        ?: LayoutInflater.from(activity).inflate(R.layout.item_dl_quality, parent, false)) as TextView
+                    val picked = position == spinner.selectedItemPosition
+                    row.text = items[position]
+                    row.isActivated = picked
+                    row.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (picked) R.drawable.ic_check_24dp else 0, 0)
+                    return row
+                }
+            }
 
         private fun fill(group: ChipGroup, labels: List<String>, selected: Int) {
             labels.forEachIndexed { index, label ->
@@ -471,22 +498,42 @@ object Downloader {
             }
         }
 
-        /** A small picture on each type (video, audio, subtitles), coloured like the chip's own text. */
-        private fun addKindIcons() {
-            val density = activity.resources.displayMetrics.density
+        /** The type switch: three equal parts, each with its picture. */
+        private fun fillKinds(selected: Int) {
             kinds.forEachIndexed { index, kind ->
-                val chip = chipKind.getChildAt(index) as Chip
-                chip.setChipIconResource(when (kind) {
+                val part = LayoutInflater.from(activity).inflate(R.layout.item_dl_kind, chipKind, false) as RadioButton
+                part.id = android.view.View.generateViewId()
+                part.tag = index
+                part.setText(when (kind) {
+                    MediaKind.AUDIO -> R.string.optKindAudio
+                    MediaKind.SUBS -> R.string.optKindSubs
+                    else -> R.string.optKindVideo
+                })
+                part.setCompoundDrawablesRelativeWithIntrinsicBounds(0, when (kind) {
                     MediaKind.AUDIO -> R.drawable.ic_music_note_24dp
                     MediaKind.SUBS -> R.drawable.ic_subtitles_24dp
                     else -> R.drawable.ic_videocam_24dp
-                })
-                chip.chipIconTint = ContextCompat.getColorStateList(activity, R.color.dl_chip_text)
-                chip.chipIconSize = 18 * density
-                chip.iconStartPadding = 4 * density
-                chip.isChipIconVisible = true
+                }, 0, 0)
+                chipKind.addView(part)
+                if (index == selected) chipKind.check(part.id)
             }
         }
+
+        /** Gives the chips of [group] one width, [columns] to a line, so they stand in a straight grid. */
+        private fun evenColumns(group: ChipGroup, columns: Int) {
+            group.doOnLayout {
+                val width = (group.width - group.chipSpacingHorizontal * (columns - 1)) / columns
+                group.post {
+                    for (i in 0 until group.childCount) {
+                        val chip = group.getChildAt(i)
+                        chip.layoutParams = chip.layoutParams.apply { this.width = width }
+                    }
+                }
+            }
+        }
+
+        private fun selectedIndex(group: RadioGroup): Int =
+            (group.findViewById<RadioButton>(group.checkedRadioButtonId)?.tag as? Int) ?: 0
 
         private fun selectedIndex(group: ChipGroup): Int =
             (group.findViewById<Chip>(group.checkedChipId)?.tag as? Int) ?: 0
