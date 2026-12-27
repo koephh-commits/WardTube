@@ -1,8 +1,12 @@
 # Changelog
 
+## 2.6.216
+- Version number only raised after 2.6.215, same code.
+
 ## 2.6.215
 - Changed: a list shows 100 videos at a time, with a status line and a bar under the title (`layout/view_list_status.xml`).
 - New: "Select all" before the whole list is on screen asks: the shown videos only, or all (`layout/dialog_select_all.xml`).
+  "All" reads, shows and ticks the whole list with no scrolling; Download waits until it is done.
 - **Not compiled or tried on a phone here.**
 
 ## 2.6.214

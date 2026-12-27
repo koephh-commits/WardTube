@@ -268,6 +268,8 @@ object Downloader {
         // Whether the list has videos that were not read yet.
         var partial = info.truncated
         var readingId: String? = null
+        // "Select all" is waiting for the whole list: Download waits too, so it cannot take only a part.
+        var selectingAll = false
         var closed = false
         // What waits for the read of the whole list.
         val afterRead = ArrayList<() -> Unit>()
@@ -323,7 +325,7 @@ object Downloader {
             val count = checked.count { it }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
                 text = activity.getString(R.string.listDownloadCount, count)
-                isEnabled = count > 0
+                isEnabled = count > 0 && !selectingAll
             }
             val shown = adapter.count
             val total = if (partial) info.total else entries.size
@@ -364,6 +366,7 @@ object Downloader {
                     val full = (result as? ProbeResult.Playlist)?.info
                     if (full == null) {
                         afterRead.clear()
+                        selectingAll = false
                         Toast.makeText(activity, R.string.listFetchFailed, Toast.LENGTH_LONG).show()
                         refresh()
                         return@runOnUiThread
@@ -429,7 +432,15 @@ object Downloader {
                 }
                 setOnClickListener {
                     question.dismiss()
-                    readAll { tick(Int.MAX_VALUE) }
+                    selectingAll = true
+                    // Every row is put on screen and ticked, with no scrolling needed.
+                    readAll {
+                        if (selectingAll) {
+                            selectingAll = false
+                            adapter.shown = entries.size
+                            tick(entries.size)
+                        }
+                    }
                 }
             }
             body.findViewById<Button>(R.id.btnSelectCancel).setOnClickListener { question.dismiss() }
@@ -449,7 +460,10 @@ object Downloader {
                 refresh()
             }
             select.setOnClickListener { askSelectAll() }
-            clear.setOnClickListener { tickAll(false) }
+            clear.setOnClickListener {
+                selectingAll = false
+                tickAll(false)
+            }
             dialog.listView.setOnScrollListener(object : AbsListView.OnScrollListener {
                 // Set by a finger only, so a failed read is not asked again by a redraw of the list.
                 private var moved = false
