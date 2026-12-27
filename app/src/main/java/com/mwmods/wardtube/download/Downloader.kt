@@ -23,6 +23,7 @@ import android.widget.CompoundButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ProgressBar
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.Spinner
@@ -274,8 +275,15 @@ object Downloader {
 
         val name = info.title.ifBlank { activity.getString(R.string.listChoose) }
         val header = StyledDialogs.header(activity, name, R.drawable.ic_list_24dp)
-        val heading = header.findViewById<TextView>(R.id.tvDownloadTitle)
-        heading.maxLines = 3
+        // The title, and under it a line that always says how much of the list is on screen.
+        val statusRow = LayoutInflater.from(activity).inflate(R.layout.view_list_status, null)
+        val statusText = statusRow.findViewById<TextView>(R.id.tvListStatus)
+        val statusBar = statusRow.findViewById<ProgressBar>(R.id.pbListStatus)
+        val top = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header)
+            addView(statusRow)
+        }
         val select = header.findViewById<Button>(R.id.btnDownloadSelect).apply {
             isVisible = true
             setText(R.string.listSelectAll)
@@ -289,7 +297,7 @@ object Downloader {
             readingId?.let { id -> runCatching { YoutubeDL.getInstance().destroyProcessById(id) } }
             onClosed()
         }
-        val dialog = StyledDialogs.builder(activity, header)
+        val dialog = StyledDialogs.builder(activity, top)
             // No click listener here: a dialog closes after a click on an item when it is given one.
             .setAdapter(adapter, null)
             .setPositiveButton(R.string.download) { _, _ ->
@@ -319,13 +327,18 @@ object Downloader {
             }
             val shown = adapter.count
             val total = if (partial) info.total else entries.size
-            val status = when {
-                readingId != null -> activity.getString(R.string.listLoading)
+            statusText.text = when {
+                readingId != null -> activity.getString(R.string.listStatusReading, shown)
+                !partial && shown >= entries.size -> activity.getString(R.string.listStatusAll, shown)
                 total > 0 -> activity.getString(R.string.listShownOf, shown, maxOf(total, shown))
                 else -> activity.getString(R.string.listShownMore, shown)
             }
-            heading.text = "${name.take(40)}\n$status"
-            select.isEnabled = readingId == null && (partial || count < checked.size)
+            // Runs while the list is being read; otherwise shows how much of it is on screen.
+            statusBar.isIndeterminate = readingId != null
+            statusBar.isVisible = readingId != null || total > 0
+            statusBar.max = maxOf(total, shown, 1)
+            statusBar.progress = shown
+            select.isEnabled = partial || count < checked.size
             select.alpha = if (select.isEnabled) 1f else 0.4f
             clear.isEnabled = count > 0
             clear.alpha = if (clear.isEnabled) 1f else 0.4f
@@ -381,6 +394,48 @@ object Downloader {
             refresh()
         }
 
+        // "Select all" before the whole list is on screen: ask which videos are meant.
+        fun askSelectAll() {
+            val shown = adapter.count
+            if (!partial && shown >= entries.size) {
+                checked.fill(true)
+                adapter.notifyDataSetChanged()
+                refresh()
+                return
+            }
+            val total = if (partial) info.total else entries.size
+            val body = LayoutInflater.from(activity).inflate(R.layout.dialog_select_all, null)
+            val question = StyledDialogs.builder(activity, StyledDialogs.header(activity, activity.getString(R.string.listSelectAll), R.drawable.ic_list_24dp))
+                .setView(body)
+                .create()
+            body.findViewById<TextView>(R.id.tvSelectMessage).text = activity.getString(R.string.listNotLoaded, shown)
+            fun tick(limit: Int) {
+                for (i in 0 until minOf(limit, checked.size)) checked[i] = true
+                adapter.notifyDataSetChanged()
+                refresh()
+            }
+            body.findViewById<Button>(R.id.btnSelectShown).apply {
+                text = activity.getString(R.string.listSelectShown, shown)
+                setOnClickListener {
+                    question.dismiss()
+                    tick(shown)
+                }
+            }
+            body.findViewById<Button>(R.id.btnSelectEverything).apply {
+                text = if (total > shown) {
+                    activity.getString(R.string.listSelectEverythingCount, total)
+                } else {
+                    activity.getString(R.string.listSelectEverything)
+                }
+                setOnClickListener {
+                    question.dismiss()
+                    readAll { tick(Int.MAX_VALUE) }
+                }
+            }
+            body.findViewById<Button>(R.id.btnSelectCancel).setOnClickListener { question.dismiss() }
+            StyledDialogs.show(question)
+        }
+
         dialog.setOnShowListener {
             dialog.listView.divider = null
             dialog.listView.setOnItemClickListener { _, _, position, _ ->
@@ -393,7 +448,7 @@ object Downloader {
                 adapter.notifyDataSetChanged()
                 refresh()
             }
-            select.setOnClickListener { readAll { tickAll(true) } }
+            select.setOnClickListener { askSelectAll() }
             clear.setOnClickListener { tickAll(false) }
             dialog.listView.setOnScrollListener(object : AbsListView.OnScrollListener {
                 // Set by a finger only, so a failed read is not asked again by a redraw of the list.

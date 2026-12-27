@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.215
+- Changed: a list shows 100 videos at a time, with a status line and a bar under the title (`layout/view_list_status.xml`).
+- New: "Select all" before the whole list is on screen asks: the shown videos only, or all (`layout/dialog_select_all.xml`).
+- **Not compiled or tried on a phone here.**
+
 ## 2.6.214
 - New: **lists longer than 50 videos** (`download/PlaylistLister.kt`, `download/Downloader.kt`). Rows appear 50 at a time while scrolling,
   nothing is ticked at first, "Select all" ticks the whole list, and the title shows how many are shown. Up to 3000 videos (200 for a Mix).

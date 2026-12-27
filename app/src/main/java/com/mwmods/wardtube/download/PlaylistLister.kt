@@ -61,7 +61,7 @@ object PlaylistLister {
      * The list is shown this many videos at a time. Only the first page (and one more) is read at the start, so the
      * window opens fast; the whole list is read when the person scrolls to the end or taps "Select all".
      */
-    const val PAGE_SIZE = 50
+    const val PAGE_SIZE = 100
 
     /** The most videos read from one list (a very large channel). */
     const val MAX_ENTRIES = 3000
