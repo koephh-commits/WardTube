@@ -28,8 +28,17 @@ data class PlaylistEntry(
     val uploader: String = "",
 )
 
-/** A list of videos as yt-dlp reads it. [truncated] means the list has more videos than [PlaylistLister.MAX_ENTRIES]. */
-class PlaylistInfo(val title: String, val entries: List<PlaylistEntry>, val truncated: Boolean)
+/**
+ * A list of videos as yt-dlp reads it. [truncated] means the list has more videos than were read. [total] is the number
+ * of videos the site itself reports (0 when it reports none). [url] is the address the list was read from.
+ */
+class PlaylistInfo(
+    val title: String,
+    val entries: List<PlaylistEntry>,
+    val truncated: Boolean,
+    val total: Int,
+    val url: String,
+)
 
 /** What a link turned out to be. */
 sealed interface ProbeResult {
@@ -49,28 +58,37 @@ sealed interface ProbeResult {
 object PlaylistLister {
 
     /**
-     * A list is read up to this many videos. Fewer videos means a faster read (yt-dlp has fewer pages of YouTube's
-     * list to ask for) and a shorter list to choose from; every video that is ticked also becomes a job of the queue,
-     * which the Library redraws often.
+     * The list is shown this many videos at a time. Only the first page (and one more) is read at the start, so the
+     * window opens fast; the whole list is read when the person scrolls to the end or taps "Select all".
      */
-    const val MAX_ENTRIES = 50
+    const val PAGE_SIZE = 50
+
+    /** The most videos read from one list (a very large channel). */
+    const val MAX_ENTRIES = 3000
+
+    /** A YouTube Mix never ends, so it is cut here. "RDCLAK..." lists of YouTube Music are plain playlists. */
+    private const val MAX_MIX_ENTRIES = 200
+    private val MIX = Regex("[?&]list=RD(?!CLAK)")
+
+    /** How many videos a read of the whole list of [url] may return. */
+    fun fullLimit(url: String): Int = if (MIX.containsMatchIn(url)) MAX_MIX_ENTRIES else MAX_ENTRIES
 
     /** Throws if the engine or the network fails. Blocking: call from a background thread. */
-    fun fetch(context: Context, url: String, processId: String): ProbeResult {
+    fun fetch(context: Context, url: String, processId: String, limit: Int = PAGE_SIZE): ProbeResult {
         check(YtDlpEngine.ensureReady(context)) { "engine" }
         val request = YoutubeDLRequest(url).apply {
             addOption("--flat-playlist")
             addOption("--dump-single-json")
             addOption("--no-warnings")
             // One more than the limit shows that the list is longer, and a Mix (which never ends) is cut short.
-            addOption("--playlist-end", (MAX_ENTRIES + 1).toString())
+            addOption("--playlist-end", (limit + 1).toString())
         }
         val out = YoutubeDL.getInstance().execute(request, processId).out
-        return parse(out, url)
+        return parse(out, url, limit)
     }
 
     /** yt-dlp prints the whole answer as one line of JSON; anything printed before it (a warning) is skipped. */
-    internal fun parse(output: String, pageUrl: String): ProbeResult {
+    internal fun parse(output: String, pageUrl: String, limit: Int = PAGE_SIZE): ProbeResult {
         val line = output.lineSequence().lastOrNull { it.trimStart().startsWith("{") }
             ?: throw IllegalStateException("no answer")
         val json = JSONObject(line.trim())
@@ -79,7 +97,7 @@ object PlaylistLister {
         if (entries == null && type != "playlist" && type != "multi_video") return ProbeResult.Single
 
         val found = ArrayList<PlaylistEntry>()
-        val nested = entries != null && collect(entries, found)
+        val nested = entries != null && collect(entries, found, limit)
         // A page whose videos all share the page's own address (a post with several videos) is told apart by position.
         val byItem = !nested && found.size > 1 && found.map { it.url }.toSet().size == 1
         val unique = LinkedHashMap<String, PlaylistEntry>()
@@ -93,8 +111,10 @@ object PlaylistLister {
         // A "list" of one video that is not a real playlist is just that video (a post with a single video).
         if (list.size == 1 && !hasListShape(json)) return ProbeResult.Single
 
-        val truncated = list.size > MAX_ENTRIES
-        return ProbeResult.Playlist(PlaylistInfo(text(json, "title"), list.take(MAX_ENTRIES), truncated))
+        // Hidden videos are dropped from the list, so YouTube's own count also says whether there is more.
+        val total = json.optInt("playlist_count", 0)
+        val truncated = list.size > limit || total > limit
+        return ProbeResult.Playlist(PlaylistInfo(text(json, "title"), list.take(limit), truncated, total, pageUrl))
     }
 
     /** A list that really is a list (a playlist id or a title of its own) is still shown when it has one video only. */
@@ -103,17 +123,17 @@ object PlaylistLister {
     /**
      * Adds the videos of [entries] to [out], going into lists inside the list (a channel made of tabs). Returns true
      * when it met such a nested list, because then the position of a video no longer says anything about the page.
-     * Stops after one video more than [MAX_ENTRIES].
+     * Stops after one video more than [limit].
      */
-    private fun collect(entries: JSONArray, out: MutableList<PlaylistEntry>): Boolean {
+    private fun collect(entries: JSONArray, out: MutableList<PlaylistEntry>, limit: Int): Boolean {
         var nested = false
         for (i in 0 until entries.length()) {
-            if (out.size > MAX_ENTRIES) break
+            if (out.size > limit) break
             val entry = entries.optJSONObject(i) ?: continue
             val inner = entry.optJSONArray("entries")
             if (inner != null) {
                 nested = true
-                collect(inner, out)
+                collect(inner, out, limit)
                 continue
             }
             entryOf(entry, i + 1)?.let { out += it }

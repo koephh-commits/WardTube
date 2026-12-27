@@ -118,6 +118,8 @@
     <string name="listPickOne">اختر فيديو واحدًا على الأقل</string>
     <string name="listEmpty">لا توجد فيديوهات في هذه القائمة</string>
     <string name="listFetchFailed">تعذّر قراءة هذه القائمة. تحقق من الاتصال، وتأكد أنها عامة، أو حدّث محرك التنزيل.</string>
+    <string name="listShownOf">المعروض %1$d من %2$d</string>
+    <string name="listShownMore">المعروض %1$d، مرّر للمزيد</string>
     <string name="listTruncated">تم عرض أول %1$d فيديو فقط من القائمة</string>
     <string name="downloadQueuedMany">أُضيف %1$d فيديو إلى التنزيلات. تابع التقدّم من المكتبة.</string>
     <string name="dlVideo1080">فيديو MP4 – حتى 1080p</string>

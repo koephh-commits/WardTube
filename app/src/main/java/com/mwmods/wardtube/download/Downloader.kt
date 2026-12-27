@@ -3,6 +3,9 @@
 
 package com.mwmods.wardtube.download
 
+import java.util.UUID
+import com.yausername.youtubedl_android.YoutubeDL
+import android.widget.AbsListView
 import android.annotation.SuppressLint
 import com.mwmods.wardtube.ui.StyledDialogs
 import android.content.Context
@@ -248,8 +251,8 @@ object Downloader {
     }
 
     /**
-     * The videos of a list, one row each (picture with its length, title, channel, tick box), all ticked at first, and
-     * one button that ticks or unticks them all. The list is the dialog's own ListView, which reuses its rows.
+     * The videos of a list, one row each (picture with its length, title, channel, tick box), none ticked at first. Rows
+     * appear a page at a time as the person scrolls; "Select all" ticks the whole list, also the rows not shown yet. The list is the dialog's own ListView, which reuses its rows.
      */
     private fun chooseEntries(
         activity: AppCompatActivity,
@@ -258,11 +261,21 @@ object Downloader {
         snackbarAnchor: android.view.View,
         onClosed: () -> Unit,
     ) {
-        val entries = info.entries
-        val checked = BooleanArray(entries.size) { true }
-        val adapter = EntryAdapter(activity, entries, checked)
+        val app = activity.applicationContext
+        val entries = ArrayList(info.entries)
+        var checked = BooleanArray(entries.size)
+        // Whether the list has videos that were not read yet.
+        var partial = info.truncated
+        var readingId: String? = null
+        var closed = false
+        // What waits for the read of the whole list.
+        val afterRead = ArrayList<() -> Unit>()
+        val adapter = EntryAdapter(activity, entries, { checked }, minOf(entries.size, PlaylistLister.PAGE_SIZE))
 
-        val header = StyledDialogs.header(activity, info.title.ifBlank { activity.getString(R.string.listChoose) }, R.drawable.ic_list_24dp)
+        val name = info.title.ifBlank { activity.getString(R.string.listChoose) }
+        val header = StyledDialogs.header(activity, name, R.drawable.ic_list_24dp)
+        val heading = header.findViewById<TextView>(R.id.tvDownloadTitle)
+        heading.maxLines = 3
         val select = header.findViewById<Button>(R.id.btnDownloadSelect).apply {
             isVisible = true
             setText(R.string.listSelectAll)
@@ -271,11 +284,18 @@ object Downloader {
             isVisible = true
             setText(R.string.listClearAll)
         }
+        fun close() {
+            closed = true
+            readingId?.let { id -> runCatching { YoutubeDL.getInstance().destroyProcessById(id) } }
+            onClosed()
+        }
         val dialog = StyledDialogs.builder(activity, header)
             // No click listener here: a dialog closes after a click on an item when it is given one.
             .setAdapter(adapter, null)
             .setPositiveButton(R.string.download) { _, _ ->
                 val chosen = entries.filterIndexed { i, _ -> checked[i] }
+                closed = true
+                readingId?.let { id -> runCatching { YoutubeDL.getInstance().destroyProcessById(id) } }
                 if (chosen.isEmpty()) {
                     Snackbar.make(snackbarAnchor, R.string.listPickOne, Snackbar.LENGTH_LONG).thenClose(onClosed).show()
                 } else {
@@ -287,8 +307,8 @@ object Downloader {
                     }
                 }
             }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> onClosed() }
-            .setOnCancelListener { onClosed() }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> close() }
+            .setOnCancelListener { close() }
             .create()
 
         fun refresh() {
@@ -297,11 +317,70 @@ object Downloader {
                 text = activity.getString(R.string.listDownloadCount, count)
                 isEnabled = count > 0
             }
-            select.isEnabled = count < checked.size
+            val shown = adapter.count
+            val total = if (partial) info.total else entries.size
+            val status = when {
+                readingId != null -> activity.getString(R.string.listLoading)
+                total > 0 -> activity.getString(R.string.listShownOf, shown, maxOf(total, shown))
+                else -> activity.getString(R.string.listShownMore, shown)
+            }
+            heading.text = "${name.take(40)}\n$status"
+            select.isEnabled = readingId == null && (partial || count < checked.size)
             select.alpha = if (select.isEnabled) 1f else 0.4f
             clear.isEnabled = count > 0
             clear.alpha = if (clear.isEnabled) 1f else 0.4f
         }
+        // Reads the whole list once, keeping the ticks, then runs [then].
+        fun readAll(then: () -> Unit) {
+            if (!partial) {
+                then()
+                return
+            }
+            afterRead += then
+            if (readingId != null) return
+            val id = UUID.randomUUID().toString()
+            readingId = id
+            refresh()
+            thread(name = "wardtube-list-all") {
+                val result = runCatching {
+                    PlaylistLister.fetch(app, info.url, id, PlaylistLister.fullLimit(info.url))
+                }.getOrNull()
+                activity.runOnUiThread {
+                    if (closed || activity.isDestroyed) return@runOnUiThread
+                    readingId = null
+                    val full = (result as? ProbeResult.Playlist)?.info
+                    if (full == null) {
+                        afterRead.clear()
+                        Toast.makeText(activity, R.string.listFetchFailed, Toast.LENGTH_LONG).show()
+                        refresh()
+                        return@runOnUiThread
+                    }
+                    val ticked = entries.filterIndexed { i, _ -> checked[i] }.map { it.url to it.item }.toHashSet()
+                    entries.clear()
+                    entries.addAll(full.entries)
+                    checked = BooleanArray(entries.size) { (entries[it].url to entries[it].item) in ticked }
+                    partial = false
+                    adapter.shown = minOf(adapter.shown, entries.size)
+                    adapter.notifyDataSetChanged()
+                    if (full.truncated) {
+                        Toast.makeText(activity, activity.getString(R.string.listTruncated, entries.size), Toast.LENGTH_LONG).show()
+                    }
+                    val waiting = afterRead.toList()
+                    afterRead.clear()
+                    waiting.forEach { it() }
+                    refresh()
+                }
+            }
+        }
+
+        fun showMore() {
+            val next = minOf(entries.size, adapter.shown + PlaylistLister.PAGE_SIZE)
+            if (next == adapter.shown) return
+            adapter.shown = next
+            adapter.notifyDataSetChanged()
+            refresh()
+        }
+
         dialog.setOnShowListener {
             dialog.listView.divider = null
             dialog.listView.setOnItemClickListener { _, _, position, _ ->
@@ -314,9 +393,27 @@ object Downloader {
                 adapter.notifyDataSetChanged()
                 refresh()
             }
-            select.setOnClickListener { tickAll(true) }
+            select.setOnClickListener { readAll { tickAll(true) } }
             clear.setOnClickListener { tickAll(false) }
-            DragSelect(dialog.listView, checked) {
+            dialog.listView.setOnScrollListener(object : AbsListView.OnScrollListener {
+                // Set by a finger only, so a failed read is not asked again by a redraw of the list.
+                private var moved = false
+                override fun onScrollStateChanged(view: AbsListView, state: Int) {
+                    if (state != AbsListView.OnScrollListener.SCROLL_STATE_IDLE) moved = true
+                }
+                override fun onScroll(view: AbsListView, first: Int, visible: Int, total: Int) {
+                    if (visible == 0 || first + visible < total - 3) return
+                    if (partial) {
+                        if (moved && readingId == null) {
+                            moved = false
+                            readAll { view.post { showMore() } }
+                        }
+                    } else if (adapter.shown < entries.size) {
+                        view.post { showMore() }
+                    }
+                }
+            })
+            DragSelect(dialog.listView, { checked }) {
                 // Only the ticks on screen are repainted: binding the rows again, pictures and all, made dragging stutter.
                 val list = dialog.listView
                 for (i in 0 until list.childCount) {
@@ -328,9 +425,6 @@ object Downloader {
             refresh()
         }
         StyledDialogs.show(dialog)
-        if (info.truncated) {
-            Toast.makeText(activity, activity.getString(R.string.listTruncated, PlaylistLister.MAX_ENTRIES), Toast.LENGTH_LONG).show()
-        }
     }
 
     /**
@@ -340,9 +434,11 @@ object Downloader {
      */
     private class DragSelect(
         private val list: ListView,
-        private val checked: BooleanArray,
+        private val ticks: () -> BooleanArray,
         private val changed: () -> Unit,
     ) : Runnable {
+        // Read each time: the array is replaced when the whole list arrives.
+        private val checked: BooleanArray get() = ticks()
         private var anchor = -1
         private var value = false
         private var before = BooleanArray(0)
@@ -422,7 +518,7 @@ object Downloader {
             val range = minOf(anchor, position)..maxOf(anchor, position)
             var differs = false
             for (i in checked.indices) {
-                val next = if (i in range) value else before[i]
+                val next = if (i in range) value else before.getOrElse(i) { checked[i] }
                 if (checked[i] != next) {
                     checked[i] = next
                     differs = true
@@ -436,17 +532,18 @@ object Downloader {
     private class EntryAdapter(
         private val context: Context,
         private val entries: List<PlaylistEntry>,
-        private val checked: BooleanArray,
+        private val ticks: () -> BooleanArray,
+        var shown: Int,
     ) : BaseAdapter() {
 
-        override fun getCount(): Int = entries.size
+        override fun getCount(): Int = shown
         override fun getItem(position: Int): Any = entries[position]
         override fun getItemId(position: Int): Long = position.toLong()
 
         override fun getView(position: Int, convertView: android.view.View?, parent: ViewGroup): android.view.View {
             val row = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_playlist_entry, parent, false)
             val entry = entries[position]
-            val ticked = checked[position]
+            val ticked = ticks()[position]
 
             paintTick(row, ticked)
             row.findViewById<TextView>(R.id.tvEntryTitle).text = entry.title.ifBlank { entry.url }

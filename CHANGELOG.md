@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.214
+- New: **lists longer than 50 videos** (`download/PlaylistLister.kt`, `download/Downloader.kt`). Rows appear 50 at a time while scrolling,
+  nothing is ticked at first, "Select all" ticks the whole list, and the title shows how many are shown. Up to 3000 videos (200 for a Mix).
+- Changed: a long list is handed to the download service in parts of 200 (`download/DownloadService.kt`).
+- **Not compiled or tried on a phone** (no Android SDK here).
+
 ## 2.6.213
 - Fixed: **the ring of "Reading the list" and "Looking for subtitles" stayed still after the screen was turned off and on**
   (`download/Downloader.kt`, `layout/dialog_download_loading.xml`). **Not compiled or tried on a phone here.**

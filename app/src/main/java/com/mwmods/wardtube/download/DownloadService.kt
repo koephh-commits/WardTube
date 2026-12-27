@@ -1237,6 +1237,11 @@ class DownloadService : Service() {
 
         /** Queues several videos (a playlist) with one request, so the Library and the notification are refreshed once. */
         fun startMany(context: Context, targets: List<DownloadTarget>, options: DownloadOptions) {
+            // In parts: a start request holds about 1 MB at most, and a long list would not fit in one.
+            targets.chunked(200).forEach { startBatch(context, it, options) }
+        }
+
+        private fun startBatch(context: Context, targets: List<DownloadTarget>, options: DownloadOptions) {
             val array = JSONArray()
             for (target in targets) {
                 array.put(
