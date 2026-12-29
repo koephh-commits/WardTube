@@ -3,6 +3,9 @@
 
 package com.mwmods.wardtube.media
 
+import kotlin.math.pow
+import android.view.ViewConfiguration
+import android.view.MotionEvent
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
@@ -106,6 +109,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private lateinit var playerView: PlayerView
     private lateinit var topBar: View
+    private lateinit var pipDim: View
     private lateinit var titleView: TextView
     private lateinit var audioPanel: LinearLayout
     private lateinit var audioIcon: View
@@ -125,7 +129,7 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var swipePreview: TextView
     private lateinit var gestures: PlayerGestures
 
-    /** The icon the gestures show: the sun or the speaker at its side of the screen, play / pause in the middle. */
+    /** The icon the gestures show in the middle of the screen (clear of the finger): sun, speaker or play / pause. */
     private lateinit var gestureHud: TextView
     private lateinit var guide: PlayerGuideView
     private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -211,6 +215,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) playerView.controllerAutoShow = true
             updatePipParams()
             updateKeepAwake()
         }
@@ -250,6 +255,7 @@ class PlayerActivity : AppCompatActivity() {
         setContentView(R.layout.activity_player)
         playerView = findViewById(R.id.playerView)
         topBar = findViewById(R.id.playerTopBar)
+        pipDim = findViewById(R.id.playerPipDim)
         titleView = findViewById(R.id.playerTitle)
         audioPanel = findViewById(R.id.playerAudioPanel)
         audioIcon = findViewById(R.id.playerAudioIcon)
@@ -487,6 +493,7 @@ class PlayerActivity : AppCompatActivity() {
         val hasWords = tracks.isTypeSelected(C.TRACK_TYPE_TEXT)
         val music = !hasVideo && hasAudio
         isMusic = music
+        if (!isInPictureInPictureMode) applyBrightness(playerBrightness)
         audioPanel.visibility = if (music) View.VISIBLE else View.GONE
         // For music the line is drawn in the panel: under the always-visible controls the subtitle view would be covered.
         playerView.subtitleView?.visibility = if (music) View.GONE else View.VISIBLE
@@ -727,31 +734,36 @@ class PlayerActivity : AppCompatActivity() {
         override fun onCenterDoubleTap() {
             val c = controller ?: return
             val play = !isPlayingNow(c)
+            // Media3 brings the controls up by itself at a pause: not for this one. A single tap or playing again restores that.
+            playerView.controllerAutoShow = false
+            playerView.hideController()
             if (play) {
                 if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition()
                 c.play()
             } else {
                 c.pause()
             }
-            showHud(if (play) R.drawable.ic_player_play else R.drawable.ic_player_pause, "", Gravity.CENTER)
+            showHud(if (play) R.drawable.ic_player_play else R.drawable.ic_player_pause, "")
             hideHudLater()
         }
 
         override fun onLevelStart(brightness: Boolean) {
             levelIsBrightness = brightness
+            if (brightness && isMusic) return // a song has no brightness swipe
             levelStart = if (brightness) currentBrightness() else currentVolume()
             onLevelMove(0f)
         }
 
         override fun onLevelMove(change: Float) {
+            if (levelIsBrightness && isMusic) return
             val level = (levelStart + change).coerceIn(0f, 1f)
             if (levelIsBrightness) {
                 setBrightness(level)
-                showHud(R.drawable.ic_player_brightness, percent(level), Gravity.CENTER_VERTICAL or Gravity.LEFT)
+                showHud(R.drawable.ic_player_brightness, percent(level))
             } else {
                 val shown = setVolume(level)
                 val icon = if (shown == 0f) R.drawable.ic_player_volume_off else R.drawable.ic_player_volume
-                showHud(icon, percent(shown), Gravity.CENTER_VERTICAL or Gravity.RIGHT)
+                showHud(icon, percent(shown))
             }
         }
 
@@ -799,6 +811,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         override fun onSingleTap() {
+            playerView.controllerAutoShow = true
             playerView.performClick() // shows or hides the controls, as a tap on the picture always did
         }
     }
@@ -808,16 +821,102 @@ class PlayerActivity : AppCompatActivity() {
     private var levelIsBrightness = false
     private var levelStart = 0f
 
+    /** The brightness chosen by a swipe (0..1), for this screen only; [WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE] = none. */
+    private var playerBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+
     /** This screen's brightness (0..1); before the first swipe it is the phone's own. */
     private fun currentBrightness(): Float {
-        val own = window.attributes.screenBrightness
-        if (own >= 0f) return own
+        if (playerBrightness >= 0f) return playerBrightness
+        return phoneBrightness()
+    }
+
+    private fun phoneBrightness(): Float {
         return Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128).coerceIn(0, 255) / 255f
     }
 
     /** Only this window: the phone's setting is not touched (no permission), and it is as before when the player is left. */
     private fun setBrightness(level: Float) {
-        window.attributes = window.attributes.also { it.screenBrightness = level.coerceAtLeast(MIN_BRIGHTNESS) }
+        playerBrightness = level.coerceAtLeast(MIN_BRIGHTNESS)
+        applyBrightness(playerBrightness)
+    }
+
+    private fun applyBrightness(value: Float) {
+        // Over a song (also a video heard as sound) the screen keeps the phone's own brightness.
+        val shown = if (isMusic) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else value
+        window.attributes = window.attributes.also { it.screenBrightness = shown }
+    }
+
+    /**
+     * The shade over the picture in the little window, so it looks as dim as on the full screen. A shade can only darken: a
+     * brightness above the phone's own cannot be kept there. The power of 1/2.2 turns a share of light into a share of pixel value.
+     */
+    private fun updatePipDim(inWindow: Boolean) {
+        val phone = phoneBrightness()
+        val shade = if (inWindow && playerBrightness >= 0f && playerBrightness < phone) {
+            (1f - (playerBrightness / phone).pow(1f / 2.2f)).coerceAtMost(MAX_PIP_SHADE)
+        } else {
+            0f
+        }
+        pipDim.alpha = shade
+        pipDim.visibility = if (shade > 0f) View.VISIBLE else View.GONE
+    }
+
+    // ---- Up / down swipes over a song ----
+
+    private var songDragX = 0f
+    private var songDragY = 0f
+    private var songDragPossible = false
+    private var songDragging = false
+
+    /**
+     * Over a song the panel and the always-shown controls lie on the player view, so an up / down swipe is taken here, before
+     * any view can take the touch. Taps and sideways swipes (the time bar) go on as before. A video is left to the player view.
+     */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                songDragX = ev.x
+                songDragY = ev.y
+                songDragging = false
+                val edge = PlayerGestures.EDGE_GUARD_DP * resources.displayMetrics.density
+                songDragPossible = isMusic && !isInPictureInPictureMode && guide.visibility != View.VISIBLE &&
+                    ev.y > edge && ev.y < playerView.height - edge
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (songDragging) {
+                    moveSongDrag(ev.y)
+                    return true
+                }
+                val dx = abs(ev.x - songDragX)
+                val dy = abs(ev.y - songDragY)
+                val slop = ViewConfiguration.get(this).scaledTouchSlop
+                if (songDragPossible && (dx > slop || dy > slop)) {
+                    songDragPossible = false
+                    if (dy > dx) {
+                        songDragging = true
+                        gestures.cancel()
+                        // Whatever had the touch (a button, the player view) lets go of it.
+                        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        gestureHost.onLevelStart(brightness = songDragX < playerView.width / 2f)
+                        moveSongDrag(ev.y)
+                        return true
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (songDragging) {
+                songDragging = false
+                gestureHost.onLevelEnd()
+                return true
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun moveSongDrag(y: Float) {
+        val range = playerView.height.coerceAtLeast(1) * PlayerGestures.FULL_RANGE_PART
+        gestureHost.onLevelMove((songDragY - y) / range)
     }
 
     private fun maxVolume() = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -843,14 +942,7 @@ class PlayerActivity : AppCompatActivity() {
             .withEndAction { gestureHud.visibility = View.GONE }.start()
     }
 
-    @SuppressLint("RtlHardcoded")
-    private fun showHud(@DrawableRes icon: Int, text: String, gravity: Int) {
-        (gestureHud.layoutParams as? FrameLayout.LayoutParams)?.let {
-            if (it.gravity != gravity) {
-                it.gravity = gravity
-                gestureHud.layoutParams = it
-            }
-        }
+    private fun showHud(@DrawableRes icon: Int, text: String) {
         gestureHud.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
         gestureHud.text = text
         gestureHud.removeCallbacks(hideHud)
@@ -1076,6 +1168,10 @@ class PlayerActivity : AppCompatActivity() {
             closeGuideOnBack.isEnabled = false
             queueSheet.dismiss()
         }
+        // The little window sits over other apps and cannot set the screen's brightness: the picture is shaded there instead
+        // (the phone and the other apps are not touched), and the screen's brightness is the player's again when it is full.
+        updatePipDim(isInPictureInPictureMode)
+        applyBrightness(if (isInPictureInPictureMode) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else playerBrightness)
         pipParamsKey = "" // the window changed: the next call sends the params again (without a place while inside)
         if (isInPictureInPictureMode) registerPipReceiver() else unregisterPipReceiver()
         updatePipParams()
@@ -1121,6 +1217,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!isInPictureInPictureMode) applyBrightness(playerBrightness)
         if (lyricsView.visibility == View.VISIBLE) startTick()
         updateKeepAwake()
         sleepButton.start() // the time left counts again (the timer went on while the screen was away)
@@ -1128,6 +1225,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        applyBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) // the phone's own again
         stopTick()
         sleepButton.stop()
         // Not on the screen any more (home, another app): the flag is taken off here, and set again when the screen returns (onStart).
@@ -1173,6 +1271,9 @@ class PlayerActivity : AppCompatActivity() {
 
         /** The darkest a swipe goes: not fully black, so the picture can still be found. */
         const val MIN_BRIGHTNESS = 0.01f
+
+        /** The darkest the little window is shaded: the picture can still be made out. */
+        const val MAX_PIP_SHADE = 0.85f
 
         // The buttons of the little window. Their own names: the browsing screen's window has buttons of its own.
         const val ACTION_PIP_TOGGLE = "com.mwmods.wardtube.player.PIP_TOGGLE"

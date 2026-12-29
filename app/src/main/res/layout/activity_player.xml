@@ -18,6 +18,16 @@
         app:show_buffering="never"
         app:use_controller="true" />
 
+    <!-- Picture in picture only: the small window cannot set the screen's brightness, so a brightness chosen lower than the
+         phone's is kept by shading the picture itself (PlayerActivity.updatePipDim). -->
+    <View
+        android:id="@+id/playerPipDim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#000000"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/playerAudioPanel"
         android:layout_width="match_parent"
@@ -158,23 +168,22 @@
         android:textSize="22sp"
         android:visibility="gone" />
 
-    <!-- The sun / speaker of an up / down swipe (at its side of the screen) and the play / pause of a double tap (middle). -->
+    <!-- In the middle, clear of the finger: the sun / speaker of an up / down swipe and the play / pause of a double tap. -->
     <TextView
         android:id="@+id/playerGestureHud"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:layout_marginStart="56dp"
-        android:layout_marginEnd="56dp"
+        android:background="@drawable/bg_player_gesture_label"
         android:drawablePadding="6dp"
         android:gravity="center"
         android:importantForAccessibility="no"
-        android:minWidth="64dp"
-        android:shadowColor="#CC000000"
-        android:shadowRadius="6"
+        android:minWidth="128dp"
+        android:padding="20dp"
         android:textColor="#FFFFFF"
         android:textDirection="ltr"
-        android:textSize="18sp"
+        android:textSize="24sp"
+        android:textStyle="bold"
         android:visibility="gone" />
 
     <ProgressBar

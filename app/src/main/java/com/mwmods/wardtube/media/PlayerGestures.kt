@@ -320,7 +320,7 @@ internal class PlayerGestures(context: Context, private val host: Host) {
         if (levelling) endLevel()
     }
 
-    private companion object {
+    internal companion object {
         const val STEP_SECONDS = 10
         const val STEP_MS = STEP_SECONDS * 1000L
 

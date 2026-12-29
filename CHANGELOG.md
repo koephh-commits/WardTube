@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.6.221
+- Changed: no brightness swipe over a song (or a video heard as sound): the screen keeps the phone's own brightness. The volume
+  swipe stays.
+- **Not compiled or tried on a phone here.**
+
+## 2.6.220
+- Fixed: up / down swipes (brightness and volume) over a song are taken before the music panel and the controls.
+- Changed: in picture in picture a brightness set lower than the phone's is kept by shading the video.
+- **Not compiled or tried on a phone here.**
+
+## 2.6.219
+- Changed: the brightness / volume icon and number are in the middle of the screen, on a dark box, clear of the finger.
+- Fixed: a double tap in the middle no longer brings up the player's controls.
+- Fixed: the brightness of a swipe is dropped in picture in picture and when the player is left, and comes back with the player.
+- **Not compiled or tried on a phone here.**
+
 ## 2.6.218
 - New, in the built-in player (video and music): **up / down swipe for brightness (left half) and volume (right half)**, and a
   **double tap in the middle pauses / plays**; the outer thirds still move 10 seconds (`media/PlayerGestures.kt`).
