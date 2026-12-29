@@ -38,6 +38,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(PIP_AUTO, true)
         set(value) = sp.edit { putBoolean(PIP_AUTO, value) }
 
+    /** The built-in player's guide to its gestures was closed once: it is not shown again. */
+    var playerGuideShown: Boolean
+        get() = sp.getBoolean(PLAYER_GUIDE_SHOWN, false)
+        set(value) = sp.edit { putBoolean(PLAYER_GUIDE_SHOWN, value) }
+
     /**
      * Ask YouTube for H.264 video (and AAC sound) only, by telling its pages the device cannot play VP9 / AV1 / WebM
      * (the "Prefer H.264" part of assets/wardtube/wardtube.js). Hardware decoders handle H.264 for little power, so the
@@ -95,6 +100,11 @@ class Prefs(context: Context) {
     var downloadGuideHidden: Boolean
         get() = sp.getBoolean(DOWNLOAD_GUIDE_HIDDEN, false)
         set(value) = sp.edit { putBoolean(DOWNLOAD_GUIDE_HIDDEN, value) }
+
+    /** "Don't show again" was pressed on the notice shown before a download (ui/DownloadNoticeSheet). */
+    var downloadNoticeHidden: Boolean
+        get() = sp.getBoolean(DOWNLOAD_NOTICE_HIDDEN, false)
+        set(value) = sp.edit { putBoolean(DOWNLOAD_NOTICE_HIDDEN, value) }
 
     var notificationPermissionAsked: Boolean
         get() = sp.getBoolean(NOTIFICATION_ASKED, false)
@@ -196,6 +206,7 @@ class Prefs(context: Context) {
         private const val BACKGROUND_PLAY = "backgroundPlayEnabled"
         private const val PIP_AUTO = "pipAuto"
         private const val PREFER_H264 = "preferH264"
+        private const val PLAYER_GUIDE_SHOWN = "playerGuideShown"
         private const val PLAYER_CHOICE = "libraryPlayerChoice"
         private const val COOKIES = "cookiesEnabled"
         private const val AD_BLOCK = "adBlockEnabled"
@@ -205,6 +216,7 @@ class Prefs(context: Context) {
         private const val HOMEPAGE_LEARNED = "homepageLearned"
         private const val NOTIFICATION_ASKED = "notificationPermissionAsked"
         private const val DOWNLOAD_GUIDE_HIDDEN = "downloadGuideHidden"
+        private const val DOWNLOAD_NOTICE_HIDDEN = "downloadNoticeHidden"
         private const val FILTERS_UPDATED_AT = "filtersUpdatedAt"
         /** Key of the removed favorites list; its leftover data is deleted when the app starts. */
         private const val LEGACY_BOOKMARKS = "bookmarks"

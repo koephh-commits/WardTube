@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.6.218
+- New, in the built-in player (video and music): **up / down swipe for brightness (left half) and volume (right half)**, and a
+  **double tap in the middle pauses / plays**; the outer thirds still move 10 seconds (`media/PlayerGestures.kt`).
+- New: a sideways swipe now works on songs too, with the forward / rewind icon over the time.
+- New: a guide to the gestures, shown once over the player (`media/PlayerGuideView.kt`).
+- **Not compiled or tried on a phone here.**
+
+## 2.6.217
+- New: a notice before a download, with why it can fail (old engine, connection, the video itself), a switch for the automatic
+  engine update and "Don't show again" (`ui/DownloadNoticeSheet.kt`, `layout/dialog_download_notice.xml`).
+- Improved: the look of the download-ways message (`layout/dialog_download_guide.xml`).
+- **Not compiled or tried on a phone here.**
+
 ## 2.6.216
 - Version number only raised after 2.6.215, same code.
 

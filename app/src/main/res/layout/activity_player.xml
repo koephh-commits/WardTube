@@ -148,18 +148,33 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="@drawable/bg_player_gesture_label"
+        android:drawablePadding="4dp"
         android:gravity="center"
         android:importantForAccessibility="no"
-        android:minWidth="120dp"
-        android:paddingStart="22dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="22dp"
-        android:paddingBottom="12dp"
+        android:shadowColor="#CC000000"
+        android:shadowRadius="6"
         android:textColor="#FFFFFF"
         android:textDirection="ltr"
-        android:textSize="20sp"
-        android:textStyle="bold"
+        android:textSize="22sp"
+        android:visibility="gone" />
+
+    <!-- The sun / speaker of an up / down swipe (at its side of the screen) and the play / pause of a double tap (middle). -->
+    <TextView
+        android:id="@+id/playerGestureHud"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginStart="56dp"
+        android:layout_marginEnd="56dp"
+        android:drawablePadding="6dp"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:minWidth="64dp"
+        android:shadowColor="#CC000000"
+        android:shadowRadius="6"
+        android:textColor="#FFFFFF"
+        android:textDirection="ltr"
+        android:textSize="18sp"
         android:visibility="gone" />
 
     <ProgressBar
@@ -180,5 +195,13 @@
         android:padding="24dp"
         android:textColor="#FFFFFF"
         android:textSize="16sp"
+        android:visibility="gone" />
+
+    <!-- The first-time guide to the gestures, over everything; a tap anywhere (or the X) closes it. -->
+    <com.mwmods.wardtube.media.PlayerGuideView
+        android:id="@+id/playerGuide"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/playerGuideHint"
         android:visibility="gone" />
 </FrameLayout>

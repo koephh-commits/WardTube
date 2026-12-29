@@ -15,12 +15,13 @@ import kotlin.math.hypot
 /**
  * The touch gestures of the built-in player ([PlayerActivity]), the ones a video app has:
  *
- * - **Double tap**: the right half of the screen moves 10 seconds forward, the left half 10 seconds back. It works for a
- *   video and for a song alike. Right is forward on every phone language: it is the side of the screen, not the reading
- *   direction.
+ * - **Double tap**: the middle third of the screen pauses / plays; the right third moves 10 seconds forward, the left third
+ *   10 seconds back. It works for a video and for a song alike. Right is forward on every phone language: it is the side of
+ *   the screen, not the reading direction.
  * - **Quick taps after a double tap** keep adding 10 seconds in the same direction (20, 30, ...) as long as each one comes
  *   less than [CHAIN_MS] after the last. A tap on the other half starts again from 10 in that direction.
- * - **A sideways swipe on a picture** moves the position: the finger's distance becomes time ([spanFor]) and the new place is
+ * - **An up / down swipe** on the left half changes the screen's brightness, on the right half the volume.
+ * - **A sideways swipe** (video or song) moves the position: the finger's distance becomes time ([spanFor]) and the new place is
  *   shown while the finger is down; the video jumps there when the finger leaves (one seek, not one per move, so a slow
  *   phone is not flooded).
  *
@@ -43,8 +44,20 @@ internal class PlayerGestures(context: Context, private val host: Host) {
         /** The file can be moved to another place (it is loaded, its length is known). False: taps and swipes only do what they did before. */
         fun canSeek(): Boolean
 
-        /** A picture (not only a song) is on the screen: the only thing a sideways swipe moves. */
-        fun canSwipeSeek(): Boolean
+        /** The height of the touch surface in pixels (the whole of an up / down swipe is measured against it). */
+        fun surfaceHeight(): Int
+
+        /** A double tap in the middle of the screen: pause, or play again. */
+        fun onCenterDoubleTap()
+
+        /** An up / down swipe began: on the left half ([brightness] true) or on the right half (the volume). */
+        fun onLevelStart(brightness: Boolean)
+
+        /** The finger moved: [change] is the part of the whole range since the swipe began (up is positive). */
+        fun onLevelMove(change: Float)
+
+        /** The up / down swipe is over. */
+        fun onLevelEnd()
 
         /** Where the file is now, in milliseconds. */
         fun positionMs(): Long
@@ -69,6 +82,9 @@ internal class PlayerGestures(context: Context, private val host: Host) {
     }
 
     private val config = ViewConfiguration.get(context)
+
+    /** A drag that starts this close to the top or bottom edge is the phone's own (status bar, home), not brightness / volume. */
+    private val edgeGuard = EDGE_GUARD_DP * context.resources.displayMetrics.density
     private val touchSlop = config.scaledTouchSlop
     private val doubleTapSlop = config.scaledDoubleTapSlop
     private val doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout().toLong()
@@ -91,6 +107,7 @@ internal class PlayerGestures(context: Context, private val host: Host) {
     private var downTime = 0L
     private var moved = false
     private var swiping = false
+    private var levelling = false
     private var swipeStartMs = 0L
     private var swipeTargetMs = 0L
 
@@ -111,6 +128,7 @@ internal class PlayerGestures(context: Context, private val host: Host) {
                 downTime = ev.eventTime
                 moved = false
                 swiping = false
+                levelling = false
                 tapSeek = false
                 if (isSecondTap(ev)) {
                     tapSeek = true
@@ -121,9 +139,13 @@ internal class PlayerGestures(context: Context, private val host: Host) {
             MotionEvent.ACTION_UP -> when {
                 tapSeek -> Unit
                 swiping -> endSwipe(commit = true)
+                levelling -> endLevel()
                 !moved -> onTap(ev)
             }
-            MotionEvent.ACTION_CANCEL -> if (swiping) endSwipe(commit = false)
+            MotionEvent.ACTION_CANCEL -> {
+                if (swiping) endSwipe(commit = false)
+                if (levelling) endLevel()
+            }
         }
         return true
     }
@@ -133,8 +155,8 @@ internal class PlayerGestures(context: Context, private val host: Host) {
         val dy = ev.y - downY
         if (!moved && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
             moved = true
-            // Only a sideways drag on a picture is a swipe; any other drag does nothing (it is not a tap either).
-            if (abs(dx) > abs(dy) && host.canSwipeSeek() && host.durationMs() > 0L) {
+            // The first direction decides: sideways moves the position, up / down is brightness or volume.
+            if (abs(dx) > abs(dy) && host.canSeek() && host.durationMs() > 0L) {
                 swiping = true
                 swipeStartMs = host.positionMs()
                 swipeTargetMs = swipeStartMs
@@ -142,7 +164,15 @@ internal class PlayerGestures(context: Context, private val host: Host) {
                 handler.removeCallbacks(singleTap)
                 lastTapTime = 0L
                 host.onSwipeStart()
+            } else if (abs(dy) > abs(dx) && downY > edgeGuard && downY < host.surfaceHeight() - edgeGuard) {
+                levelling = true
+                handler.removeCallbacks(singleTap)
+                lastTapTime = 0L
+                host.onLevelStart(brightness = downX < host.surfaceWidth() / 2f)
             }
+        }
+        if (levelling) {
+            host.onLevelMove(-dy / (host.surfaceHeight().coerceAtLeast(1) * FULL_RANGE_PART))
         }
         if (swiping) {
             val duration = host.durationMs()
@@ -157,6 +187,11 @@ internal class PlayerGestures(context: Context, private val host: Host) {
     private fun endSwipe(commit: Boolean) {
         swiping = false
         host.onSwipeEnd(swipeTargetMs, swipeTargetMs - swipeStartMs, commit)
+    }
+
+    private fun endLevel() {
+        levelling = false
+        host.onLevelEnd()
     }
 
     /** What a touch that went up without moving does: a held press is a plain tap, a short one waits to see if another follows. */
@@ -240,18 +275,29 @@ internal class PlayerGestures(context: Context, private val host: Host) {
     /** The touch that just went down is the second tap of a double tap, or a quick tap of a run that is going on. */
     private fun isSecondTap(ev: MotionEvent): Boolean {
         if (!host.canSeek()) return false
-        if (ev.eventTime < chainUntil) return true
+        // A run of quick taps goes on at the sides only: in the middle it takes a real double tap to pause.
+        if (ev.eventTime < chainUntil && !isMiddle(ev.x)) return true
         return lastTapTime != 0L &&
             ev.eventTime - lastTapTime <= doubleTapTimeout &&
             hypot(ev.rawX - lastTapRawX, ev.rawY - lastTapRawY) <= doubleTapSlop
     }
 
-    /** One 10-second step to the side of the screen that was tapped; also what a tap that was waiting for its pair is dropped for. */
+    private fun isMiddle(x: Float): Boolean {
+        val third = host.surfaceWidth() / 3f
+        return x >= third && x <= third * 2f
+    }
+
+    /** Play / pause in the middle, or one 10-second step to the side of the screen that was tapped; also what a tap that was waiting for its pair is dropped for. */
     private fun step(x: Float, now: Long) {
         handler.removeCallbacks(singleTap)
         pendingAfterWindow?.let { handler.removeCallbacks(it) }
         pendingAfterWindow = null
         lastTapTime = 0L
+        if (isMiddle(x)) {
+            chainUntil = 0L
+            host.onCenterDoubleTap()
+            return
+        }
         val forward = x >= host.surfaceWidth() / 2f
         chainSeconds = if (now < chainUntil && forward == chainForward) chainSeconds + STEP_SECONDS else STEP_SECONDS
         chainForward = forward
@@ -271,6 +317,7 @@ internal class PlayerGestures(context: Context, private val host: Host) {
         lastTapTime = 0L
         chainUntil = 0L
         if (swiping) endSwipe(commit = false)
+        if (levelling) endLevel()
     }
 
     private companion object {
@@ -282,5 +329,10 @@ internal class PlayerGestures(context: Context, private val host: Host) {
 
         const val MIN_SPAN_MS = 60_000L
         const val MAX_SPAN_MS = 300_000L
+
+        /** A swipe over this part of the screen's height goes through the whole range of brightness or volume. */
+        const val FULL_RANGE_PART = 0.7f
+
+        const val EDGE_GUARD_DP = 40f
     }
 }

@@ -21,11 +21,13 @@ import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Rational
 import android.util.TypedValue
 import android.view.Gravity
@@ -37,6 +39,8 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
@@ -84,8 +88,9 @@ import kotlinx.coroutines.withContext
  * (when the "Picture in picture" switch of the three-dots menu is on) by itself when the app is left while it plays. The
  * window has the picture's own shape and the previous / play-pause / next buttons.
  *
- * Touch gestures ([PlayerGestures]): a double tap moves 10 seconds (right half forward, left half back; quick taps after it
- * add more), for a video and for a song; a sideways swipe on a video moves the position and jumps there when the finger leaves.
+ * Touch gestures ([PlayerGestures]), for a video and for a song: a double tap in the middle pauses / plays, at the sides it
+ * moves 10 seconds; an up / down swipe is brightness (left) or volume (right); a sideways swipe moves the position. The first
+ * time, [PlayerGuideView] shows them over the player.
  *
  * Queue ([QueueSheet]): the queue button of the title bar opens the list that is playing, to jump to an item, put it in
  * another place or remove it. A button of the sheet makes the whole Library (videos and songs) the queue, and brings the
@@ -119,6 +124,16 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var seekFeedback: TextView
     private lateinit var swipePreview: TextView
     private lateinit var gestures: PlayerGestures
+
+    /** The icon the gestures show: the sun or the speaker at its side of the screen, play / pause in the middle. */
+    private lateinit var gestureHud: TextView
+    private lateinit var guide: PlayerGuideView
+    private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+
+    /** Back closes the guide first. */
+    private val closeGuideOnBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = closeGuide()
+    }
 
     private val prefs by lazy { Prefs(this) }
 
@@ -242,6 +257,14 @@ class PlayerActivity : AppCompatActivity() {
         seekFeedback = findViewById(R.id.playerSeekFeedback)
         swipePreview = findViewById(R.id.playerSwipePreview)
         gestures = PlayerGestures(this, gestureHost)
+        gestureHud = findViewById(R.id.playerGestureHud)
+        guide = findViewById(R.id.playerGuide)
+        guide.setOnClickListener { closeGuide() }
+        onBackPressedDispatcher.addCallback(this, closeGuideOnBack)
+        if (!prefs.playerGuideShown) {
+            guide.visibility = View.VISIBLE
+            closeGuideOnBack.isEnabled = true
+        }
         loading = findViewById(R.id.playerLoading)
         errorView = findViewById(R.id.playerError)
         pipButton = findViewById(R.id.playerPip)
@@ -699,8 +722,40 @@ class PlayerActivity : AppCompatActivity() {
             return c.currentMediaItem != null && c.isCurrentMediaItemSeekable && c.playbackState != Player.STATE_IDLE
         }
 
-        // Only a picture is swiped: on a song the sideways drag has nothing to do (the words are a card, not a list).
-        override fun canSwipeSeek() = hasPicture() && canSeek()
+        override fun surfaceHeight() = playerView.height
+
+        override fun onCenterDoubleTap() {
+            val c = controller ?: return
+            val play = !isPlayingNow(c)
+            if (play) {
+                if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition()
+                c.play()
+            } else {
+                c.pause()
+            }
+            showHud(if (play) R.drawable.ic_player_play else R.drawable.ic_player_pause, "", Gravity.CENTER)
+            hideHudLater()
+        }
+
+        override fun onLevelStart(brightness: Boolean) {
+            levelIsBrightness = brightness
+            levelStart = if (brightness) currentBrightness() else currentVolume()
+            onLevelMove(0f)
+        }
+
+        override fun onLevelMove(change: Float) {
+            val level = (levelStart + change).coerceIn(0f, 1f)
+            if (levelIsBrightness) {
+                setBrightness(level)
+                showHud(R.drawable.ic_player_brightness, percent(level), Gravity.CENTER_VERTICAL or Gravity.LEFT)
+            } else {
+                val shown = setVolume(level)
+                val icon = if (shown == 0f) R.drawable.ic_player_volume_off else R.drawable.ic_player_volume
+                showHud(icon, percent(shown), Gravity.CENTER_VERTICAL or Gravity.RIGHT)
+            }
+        }
+
+        override fun onLevelEnd() = hideHudLater()
 
         override fun positionMs() = controller?.currentPosition ?: 0L
 
@@ -721,6 +776,7 @@ class PlayerActivity : AppCompatActivity() {
             seekFeedback.removeCallbacks(hideSeekFeedback)
             seekFeedback.animate().cancel()
             seekFeedback.visibility = View.GONE
+            hideHudNow()
             swipePreview.removeCallbacks(hideSwipePreview)
             swipePreview.animate().cancel()
             swipePreview.alpha = 1f
@@ -729,7 +785,10 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun onSwipeMove(targetMs: Long, deltaMs: Long) {
             val sign = if (deltaMs < 0L) "\u2212" else "+"
-            swipePreview.text = sign + clock(abs(deltaMs)) + "\n" + clock(targetMs) + " / " + clock(durationMs())
+            swipePreview.setCompoundDrawablesWithIntrinsicBounds(
+                0, if (deltaMs < 0L) R.drawable.ic_player_rewind else R.drawable.ic_player_forward, 0, 0,
+            )
+            swipePreview.text = clock(targetMs) + " / " + clock(durationMs()) + "\n" + sign + clock(abs(deltaMs))
         }
 
         override fun onSwipeEnd(targetMs: Long, deltaMs: Long, commit: Boolean) {
@@ -742,6 +801,79 @@ class PlayerActivity : AppCompatActivity() {
         override fun onSingleTap() {
             playerView.performClick() // shows or hides the controls, as a tap on the picture always did
         }
+    }
+
+    // ---- Brightness and volume (the up / down swipes) ----
+
+    private var levelIsBrightness = false
+    private var levelStart = 0f
+
+    /** This screen's brightness (0..1); before the first swipe it is the phone's own. */
+    private fun currentBrightness(): Float {
+        val own = window.attributes.screenBrightness
+        if (own >= 0f) return own
+        return Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128).coerceIn(0, 255) / 255f
+    }
+
+    /** Only this window: the phone's setting is not touched (no permission), and it is as before when the player is left. */
+    private fun setBrightness(level: Float) {
+        window.attributes = window.attributes.also { it.screenBrightness = level.coerceAtLeast(MIN_BRIGHTNESS) }
+    }
+
+    private fun maxVolume() = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+
+    private fun currentVolume(): Float = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume()
+
+    /** Sets the phone's media volume to the step nearest [level] and returns where it really is now. */
+    private fun setVolume(level: Float): Float {
+        try {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (level * maxVolume()).roundToInt(), 0)
+        } catch (e: SecurityException) {
+            // The phone refuses (Do Not Disturb): the volume stays, and the number shows that.
+        }
+        return currentVolume()
+    }
+
+    private fun percent(level: Float) = "${(level * 100f).roundToInt()}%"
+
+    // ---- The icons of the gestures and the guide ----
+
+    private val hideHud = Runnable {
+        gestureHud.animate().alpha(0f).setDuration(FEEDBACK_FADE_MS)
+            .withEndAction { gestureHud.visibility = View.GONE }.start()
+    }
+
+    @SuppressLint("RtlHardcoded")
+    private fun showHud(@DrawableRes icon: Int, text: String, gravity: Int) {
+        (gestureHud.layoutParams as? FrameLayout.LayoutParams)?.let {
+            if (it.gravity != gravity) {
+                it.gravity = gravity
+                gestureHud.layoutParams = it
+            }
+        }
+        gestureHud.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
+        gestureHud.text = text
+        gestureHud.removeCallbacks(hideHud)
+        gestureHud.animate().cancel()
+        gestureHud.alpha = 1f
+        gestureHud.visibility = View.VISIBLE
+    }
+
+    private fun hideHudLater() {
+        gestureHud.removeCallbacks(hideHud)
+        gestureHud.postDelayed(hideHud, FEEDBACK_MS)
+    }
+
+    private fun hideHudNow() {
+        gestureHud.removeCallbacks(hideHud)
+        gestureHud.animate().cancel()
+        gestureHud.visibility = View.GONE
+    }
+
+    private fun closeGuide() {
+        guide.visibility = View.GONE
+        closeGuideOnBack.isEnabled = false
+        prefs.playerGuideShown = true
     }
 
     /** Moves the file to [positionMs]; the words (if shown) follow at once, also when their list was being held by hand. */
@@ -791,6 +923,7 @@ class PlayerActivity : AppCompatActivity() {
         swipePreview.removeCallbacks(hideSwipePreview)
         swipePreview.animate().cancel()
         swipePreview.visibility = View.GONE
+        if (::gestureHud.isInitialized) hideHudNow()
     }
 
     // ---- Picture in picture, leaving ----
@@ -939,6 +1072,8 @@ class PlayerActivity : AppCompatActivity() {
         topBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         if (isInPictureInPictureMode) {
             clearGestureFeedback()
+            guide.visibility = View.GONE // not for the little window; it comes again next time if it was not closed
+            closeGuideOnBack.isEnabled = false
             queueSheet.dismiss()
         }
         pipParamsKey = "" // the window changed: the next call sends the params again (without a place while inside)
@@ -1035,6 +1170,9 @@ class PlayerActivity : AppCompatActivity() {
 
         /** A swipe that would move less than this does not seek at all. */
         const val SWIPE_MIN_MS = 500L
+
+        /** The darkest a swipe goes: not fully black, so the picture can still be found. */
+        const val MIN_BRIGHTNESS = 0.01f
 
         // The buttons of the little window. Their own names: the browsing screen's window has buttons of its own.
         const val ACTION_PIP_TOGGLE = "com.mwmods.wardtube.player.PIP_TOGGLE"

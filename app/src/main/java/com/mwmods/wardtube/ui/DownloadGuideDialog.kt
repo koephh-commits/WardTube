@@ -62,6 +62,8 @@ object DownloadGuideDialog {
             box.addView(item)
         }
 
+        tint(content.findViewById(R.id.guideHeroTile), R.color.menuAccentRed)
+        tint(content.findViewById(R.id.guideTipTile), R.color.menuAccentAmber)
         tint(content.findViewById(R.id.guideTile1), R.color.menuAccentRed)
         tint(content.findViewById(R.id.guideTile2), R.color.menuAccentBlue)
 

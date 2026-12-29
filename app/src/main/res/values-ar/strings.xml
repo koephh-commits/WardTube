@@ -470,14 +470,14 @@
     <string name="videoSheetUntitled">فيديو يوتيوب</string>
     <!-- الرسالة التي تظهر عند فتح البرنامج، وتوضح طرق تنزيل الفيديو (ui/DownloadGuideDialog) -->
     <string name="guideTitle">طرق التنزيل</string>
-    <string name="guideSubtitle">طريقتان لتنزيل أي فيديو</string>
-    <string name="guideWay1Title">زر التنزيل</string>
-    <string name="guideWay1Text">والفيديو يعمل، يظهر زر تنزيل بجانب أزرار الإعجاب أو في قائمة الثلاث نقاط. وإن لم يظهر زر التنزيل فاستخدمه من القائمة الجانبية أو من الشريط السفلي.</string>
+    <string name="guideSubtitle">طريقتان سهلتان لتنزيل أي فيديو</string>
+    <string name="guideWay1Title">١ · زر التنزيل</string>
+    <string name="guideWay1Text">أثناء تشغيل الفيديو ستجد زر التنزيل بجانب أزرار الإعجاب، أو في قائمة الثلاث نقاط.\n\nلم يظهر؟ استخدمه من الشريط السفلي أو القائمة الجانبية.</string>
     <string name="guideCaptionButtons">بجانب أزرار الإعجاب</string>
     <string name="guideCaptionMenu">في قائمة الثلاث نقاط</string>
     <string name="guideCaptionBar">في الشريط السفلي (أو القائمة الجانبية)</string>
-    <string name="guideWay2Title">الضغط المطول</string>
-    <string name="guideWay2Text">اضغط مطولًا على أي فيديو لتنزيله.\n\nفي الرئيسية: زر الثلاث نقاط ثم زر التنزيل، وإن لم يظهر فاضغط مطولًا على الفيديو.</string>
+    <string name="guideWay2Title">٢ · الضغط المطول</string>
+    <string name="guideWay2Text">اضغط مطولًا على أي فيديو لتنزيله.\n\nفي الرئيسية: زر الثلاث نقاط ثم «تنزيل»، وإن لم يظهر فاضغط مطولًا على الفيديو.</string>
     <string name="guideCaptionLongPress">الضغط المطول على الفيديو</string>
     <string name="guideDontShow">عدم العرض مرة أخرى</string>
     <string name="guideClose">حسنًا</string>
@@ -491,6 +491,8 @@
     <string name="playerPipUnavailable">ميزة صورة داخل صورة غير متاحة. اسمح بها لهذا التطبيق من إعدادات الهاتف.</string>
     <!-- الوحدة بعد الرقم على ملصق النقر المزدوج في المشغّل: «+10 ث» -->
     <string name="playerSecondsShort">ث</string>
+    <!-- The line of the gestures' guide -->
+    <string name="playerGuideHint">انقر مرتين: في المنتصف للإيقاف المؤقت، وعلى الجانبين للتقديم 10 ثوانٍ</string>
 
     <!-- المشغّل المدمج: قائمة الانتظار (QueueSheet) وزر الصوت فقط -->
     <string name="playerQueue">قائمة الانتظار</string>
@@ -528,4 +530,19 @@
     <string name="longPressListTitle">هل تريد تنزيل قائمة التشغيل أو القناة؟</string>
     <string name="longPressLinkTitle">هل تريد تنزيل الفيديو الموجود في هذا الرابط؟</string>
     <string name="listClearAll">إلغاء الكل</string>
+
+    <!-- The engine tip of the download message, and the notice shown before a download. -->
+    <string name="guideTipTitle">التنزيل لا يعمل؟</string>
+    <string name="guideTipText">حدّث محرك التنزيل من القائمة الجانبية ثم حاول مرة أخرى.</string>
+    <string name="noticeTitle">قبل أن تبدأ التنزيل</string>
+    <string name="noticeSubtitle">قد يفشل التنزيل أحيانًا، وغالبًا يكون الحل بسيطًا</string>
+    <string name="noticeEngineTitle">حدّث محرك التنزيل</string>
+    <string name="noticeEngineText">المواقع تتغير باستمرار، والمحرك القديم هو أشهر سبب للفشل. حدّثه من القائمة الجانبية ← «تحديث محرك التنزيل».</string>
+    <string name="noticeRetryTitle">أعد المحاولة</string>
+    <string name="noticeRetryText">تأكد من اتصال الإنترنت ومن وجود مساحة كافية، ثم أعد المحاولة من المكتبة.</string>
+    <string name="noticeVideoTitle">بعض الفيديوهات لا تُنزَّل</string>
+    <string name="noticeVideoText">مثل الفيديوهات الخاصة أو المحذوفة أو المقيَّدة، وقد يفشل البث المباشر.</string>
+    <string name="noticeAutoUpdate">تحديث المحرك تلقائيًا عند فشل التنزيل</string>
+    <string name="noticeContinue">متابعة التنزيل</string>
+    <string name="noticeCancel">إلغاء التنزيل</string>
 </resources>

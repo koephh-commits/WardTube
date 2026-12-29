@@ -40,6 +40,7 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.snackbar.Snackbar
 import com.mwmods.wardtube.Prefs
+import com.mwmods.wardtube.ui.DownloadNoticeSheet
 import com.mwmods.wardtube.R
 import com.mwmods.wardtube.ui.LibraryActivity
 import com.mwmods.wardtube.ui.RemoteThumbnails
@@ -840,6 +841,21 @@ object Downloader {
         snackbarAnchor: android.view.View,
         message: Int = R.string.downloadQueued,
         onClosed: () -> Unit = {},
+    ) {
+        // Until "Don't show again" is pressed, the person is told first why a download can fail. The download joins the
+        // queue only when they go on; Cancel or Back drops it.
+        DownloadNoticeSheet.showIfNeeded(activity, onCancel = onClosed) {
+            addToQueue(activity, targets, options, snackbarAnchor, message, onClosed)
+        }
+    }
+
+    private fun addToQueue(
+        activity: AppCompatActivity,
+        targets: List<DownloadTarget>,
+        options: DownloadOptions,
+        snackbarAnchor: android.view.View,
+        message: Int,
+        onClosed: () -> Unit,
     ) {
         val text = if (targets.size > 1) {
             DownloadService.startMany(activity, targets, options)

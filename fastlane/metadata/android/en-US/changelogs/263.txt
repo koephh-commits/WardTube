@@ -1,0 +1,2 @@
+• A notice before downloading: why it can fail and how to fix it
+• A better-looking download-ways message

@@ -464,13 +464,13 @@
     <string name="videoSheetUntitled">YouTube video</string>
     <!-- The message shown when the app opens, about the ways to download a video (ui/DownloadGuideDialog) -->
     <string name="guideTitle">How to download videos</string>
-    <string name="guideSubtitle">Two ways to download any video</string>
-    <string name="guideWay1Title">Download button</string>
-    <string name="guideWay1Text">While a video is playing, a Download button works beside the like buttons or in the three-dots menu. If the Download button does not show, use it from the side menu or the bottom bar.</string>
+    <string name="guideSubtitle">Two easy ways to download any video</string>
+    <string name="guideWay1Title">1 · Download button</string>
+    <string name="guideWay1Text">While a video is playing, the Download button is beside the like buttons or in the three-dots menu.\n\nNot there? Use it from the bottom bar or the side menu.</string>
     <string name="guideCaptionButtons">Beside the like buttons</string>
     <string name="guideCaptionMenu">In the three-dots menu</string>
     <string name="guideCaptionBar">In the bottom bar (or the side menu)</string>
-    <string name="guideWay2Title">Press and hold</string>
+    <string name="guideWay2Title">2 · Press and hold</string>
     <string name="guideWay2Text">Press and hold any video to download it.\n\nOn the Home page: the three-dots button, then Download. If it does not show, press and hold the video.</string>
     <string name="guideCaptionLongPress">Press and hold the video</string>
     <string name="guideDontShow">Don\'t show again</string>
@@ -485,6 +485,8 @@
     <string name="playerPipUnavailable">Picture in picture is not available. Allow it for this app in the phone\'s settings.</string>
     <!-- The unit after the number on the player's double-tap label: "+10 s" -->
     <string name="playerSecondsShort">s</string>
+    <!-- The line of the gestures' guide -->
+    <string name="playerGuideHint">Double tap: middle to pause, sides for 10 seconds</string>
 
     <!-- Built-in player: the queue sheet (QueueSheet) and the audio-only switch -->
     <string name="playerQueue">Queue</string>
@@ -522,4 +524,19 @@
     <string name="longPressListTitle">Download this playlist or channel?</string>
     <string name="longPressLinkTitle">Download the video in this link?</string>
     <string name="listClearAll">Clear all</string>
+
+    <!-- The engine tip of the download message, and the notice shown before a download. -->
+    <string name="guideTipTitle">Download not working?</string>
+    <string name="guideTipText">Update the download engine from the side menu, then try again.</string>
+    <string name="noticeTitle">Before you download</string>
+    <string name="noticeSubtitle">A download can fail sometimes, and the fix is usually simple</string>
+    <string name="noticeEngineTitle">Update the download engine</string>
+    <string name="noticeEngineText">Sites change all the time, and an old engine is the most common cause of failure. Update it from the side menu → “Update download engine”.</string>
+    <string name="noticeRetryTitle">Try again</string>
+    <string name="noticeRetryText">Check your internet connection and free space, then retry from the Library.</string>
+    <string name="noticeVideoTitle">Some videos can’t be downloaded</string>
+    <string name="noticeVideoText">Such as private, removed or restricted videos; a live stream may fail too.</string>
+    <string name="noticeAutoUpdate">Update the engine automatically when a download fails</string>
+    <string name="noticeContinue">Continue download</string>
+    <string name="noticeCancel">Cancel download</string>
 </resources>
