@@ -224,6 +224,22 @@
         android:scaleType="fitCenter"
         android:visibility="gone" />
 
+    <!-- The name of the picture size just chosen, large in the middle for a moment. -->
+    <TextView
+        android:id="@+id/playerResizeLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:fontFamily="sans-serif-light"
+        android:importantForAccessibility="no"
+        android:shadowColor="#CC000000"
+        android:shadowDx="1"
+        android:shadowDy="1"
+        android:shadowRadius="6"
+        android:textColor="#FFFFFF"
+        android:textSize="36sp"
+        android:visibility="gone" />
+
     <ProgressBar
         android:id="@+id/playerLoading"
         android:layout_width="wrap_content"

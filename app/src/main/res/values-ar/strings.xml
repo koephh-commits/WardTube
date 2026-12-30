@@ -557,4 +557,7 @@
     <string name="folderFailed">تعذر استخدام هذا المجلد</string>
     <string name="folderInternal">الذاكرة الداخلية</string>
     <string name="folderSdCard">بطاقة الذاكرة</string>
+    <string name="resizeFit">أفضل ملاءمة</string>
+    <string name="resizeFill">املأ</string>
+    <string name="resizeScreen">املأ الشاشة</string>
 </resources>

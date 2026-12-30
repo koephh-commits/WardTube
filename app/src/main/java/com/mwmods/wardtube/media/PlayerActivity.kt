@@ -156,6 +156,7 @@ class PlayerActivity : AppCompatActivity() {
     /** The icon the gestures show in the middle of the screen (clear of the finger): sun, speaker or play / pause. */
     private lateinit var gestureHud: TextView
     private lateinit var playHud: ImageView
+    private lateinit var resizeLabel: TextView
     private lateinit var guide: PlayerGuideView
     private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
@@ -294,6 +295,7 @@ class PlayerActivity : AppCompatActivity() {
         gestures = PlayerGestures(this, gestureHost)
         gestureHud = findViewById(R.id.playerGestureHud)
         playHud = findViewById(R.id.playerPlayHud)
+        resizeLabel = findViewById(R.id.playerResizeLabel)
         guide = findViewById(R.id.playerGuide)
         guide.setOnClickListener { closeGuide() }
         onBackPressedDispatcher.addCallback(this, closeGuideOnBack)
@@ -515,15 +517,26 @@ class PlayerActivity : AppCompatActivity() {
         playPauseButton.contentDescription = getString(if (playing) R.string.pipPause else R.string.pipPlay)
     }
 
-    /** Fit (the whole picture), then fill the screen by cropping, then stretch. */
+    /** Best fit (the whole picture), then fill (stretched), then fill the screen (cropped). The icon shows the one in use. */
     private fun nextResizeMode() {
-        playerView.resizeMode = when (playerView.resizeMode) {
-            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        val (mode, icon, name) = when (playerView.resizeMode) {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT ->
+                Triple(AspectRatioFrameLayout.RESIZE_MODE_FILL, R.drawable.ic_player_resize_fill, R.string.resizeFill)
+            AspectRatioFrameLayout.RESIZE_MODE_FILL ->
+                Triple(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, R.drawable.ic_player_resize_screen, R.string.resizeScreen)
+            else -> Triple(AspectRatioFrameLayout.RESIZE_MODE_FIT, R.drawable.ic_player_resize, R.string.resizeFit)
         }
+        playerView.resizeMode = mode
+        resizeButton.setImageResource(icon)
+        hideHudNow()
+        resizeLabel.setText(name)
+        resizeLabel.removeCallbacks(hideResizeLabel)
+        fade(resizeLabel, true)
+        resizeLabel.postDelayed(hideResizeLabel, RESIZE_LABEL_MS)
         playerView.showController()
     }
+
+    private val hideResizeLabel = Runnable { fade(resizeLabel, false) }
 
     private val hideUnlockButton = Runnable { if (locked) fade(lockButton, false) }
 
@@ -1207,6 +1220,11 @@ class PlayerActivity : AppCompatActivity() {
         swipePreview.animate().cancel()
         swipePreview.visibility = View.GONE
         if (::gestureHud.isInitialized) hideHudNow()
+        if (::resizeLabel.isInitialized) {
+            resizeLabel.removeCallbacks(hideResizeLabel)
+            resizeLabel.animate().cancel()
+            resizeLabel.visibility = View.GONE
+        }
     }
 
     // ---- Picture in picture, leaving ----
@@ -1463,6 +1481,8 @@ class PlayerActivity : AppCompatActivity() {
         const val LYRICS_TICK_MS = 100L
 
         const val CONTROLS_FADE_MS = 220L
+
+        const val RESIZE_LABEL_MS = 900L
 
         /** How long the padlock stays on a locked screen. */
         const val UNLOCK_BUTTON_MS = 3000L

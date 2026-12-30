@@ -551,4 +551,7 @@
     <string name="folderFailed">Could not use this folder</string>
     <string name="folderInternal">Internal storage</string>
     <string name="folderSdCard">Memory card</string>
+    <string name="resizeFit">Best fit</string>
+    <string name="resizeFill">Fill</string>
+    <string name="resizeScreen">Fill screen</string>
 </resources>

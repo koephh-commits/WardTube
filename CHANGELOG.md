@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.225
+- Improved: the picture size button: best fit, fill, fill screen; its icon follows the choice and the name shows in the middle.
+- **Not compiled or tried on a phone here.**
+
 ## 2.6.224
 - Fixed: the play / pause icon of a double tap was not in the middle of its circle.
 - New: the player's controls fade in and out.
