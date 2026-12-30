@@ -6,7 +6,9 @@ package com.mwmods.wardtube.media
 import kotlin.math.pow
 import android.view.ViewConfiguration
 import android.view.MotionEvent
+import android.animation.LayoutTransition
 import android.annotation.SuppressLint
+import android.widget.ImageView
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -153,6 +155,7 @@ class PlayerActivity : AppCompatActivity() {
 
     /** The icon the gestures show in the middle of the screen (clear of the finger): sun, speaker or play / pause. */
     private lateinit var gestureHud: TextView
+    private lateinit var playHud: ImageView
     private lateinit var guide: PlayerGuideView
     private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
@@ -290,6 +293,7 @@ class PlayerActivity : AppCompatActivity() {
         swipePreview = findViewById(R.id.playerSwipePreview)
         gestures = PlayerGestures(this, gestureHost)
         gestureHud = findViewById(R.id.playerGestureHud)
+        playHud = findViewById(R.id.playerPlayHud)
         guide = findViewById(R.id.playerGuide)
         guide.setOnClickListener { closeGuide() }
         onBackPressedDispatcher.addCallback(this, closeGuideOnBack)
@@ -326,8 +330,9 @@ class PlayerActivity : AppCompatActivity() {
         playerView.setRepeatToggleModes(RepeatModeUtil.REPEAT_TOGGLE_MODE_ONE or RepeatModeUtil.REPEAT_TOGGLE_MODE_ALL)
         setUpControls()
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
-            topBar.visibility = if (isInPictureInPictureMode) View.GONE else v
-            if (!locked) lockButton.visibility = if (isInPictureInPictureMode) View.GONE else v
+            val show = v == View.VISIBLE && !isInPictureInPictureMode
+            fade(topBar, show)
+            if (!locked) fade(lockButton, show)
         })
 
         // The title bar starts below the status bar / camera cut-out.
@@ -450,8 +455,9 @@ class PlayerActivity : AppCompatActivity() {
         playPauseButton = playerView.findViewById(R.id.playerPlayPause)
         lockButton = findViewById(R.id.playerLock)
         lockLayer = findViewById(R.id.playerLockLayer)
-        // Media3's animations are made for its own layout.
+        // Media3's animations are made for its own layout: the controls fade in and out with the view group's own.
         playerView.setControllerAnimationEnabled(false)
+        playerView.layoutTransition = controlsTransition()
         rotateButton.setOnClickListener { rotateScreen() }
         resizeButton.setOnClickListener { nextResizeMode() }
         playPauseButton.setOnClickListener {
@@ -481,6 +487,27 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun controlsTransition() = LayoutTransition().apply {
+        setDuration(CONTROLS_FADE_MS)
+        // By default a view waits before it fades in.
+        setStartDelay(LayoutTransition.APPEARING, 0)
+        disableTransitionType(LayoutTransition.CHANGE_APPEARING)
+        disableTransitionType(LayoutTransition.CHANGE_DISAPPEARING)
+    }
+
+    private fun fade(view: View, show: Boolean) {
+        view.animate().cancel()
+        if (show) {
+            if (view.visibility != View.VISIBLE) {
+                view.alpha = 0f
+                view.visibility = View.VISIBLE
+            }
+            view.animate().alpha(1f).setDuration(CONTROLS_FADE_MS).withEndAction(null).start()
+        } else if (view.visibility == View.VISIBLE) {
+            view.animate().alpha(0f).setDuration(CONTROLS_FADE_MS).withEndAction { view.visibility = View.GONE }.start()
+        }
+    }
+
     private fun updatePlayPauseButton() {
         val c = controller ?: return
         val playing = isPlayingNow(c)
@@ -498,7 +525,7 @@ class PlayerActivity : AppCompatActivity() {
         playerView.showController()
     }
 
-    private val hideUnlockButton = Runnable { if (locked) lockButton.visibility = View.GONE }
+    private val hideUnlockButton = Runnable { if (locked) fade(lockButton, false) }
 
     /** Back does nothing while locked but show the way out. */
     private val unlockHintOnBack = object : OnBackPressedCallback(false) {
@@ -507,7 +534,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showUnlockButton() {
         lockButton.removeCallbacks(hideUnlockButton)
-        lockButton.visibility = View.VISIBLE
+        fade(lockButton, true)
         lockButton.postDelayed(hideUnlockButton, UNLOCK_BUTTON_MS)
     }
 
@@ -526,7 +553,7 @@ class PlayerActivity : AppCompatActivity() {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
             playerView.hideController()
             playerView.useController = false
-            topBar.visibility = View.GONE
+            fade(topBar, false)
             showUnlockButton()
         } else {
             requestedOrientation = orientationBeforeLock
@@ -1089,25 +1116,28 @@ class PlayerActivity : AppCompatActivity() {
     // ---- The icons of the gestures and the guide ----
 
     private val hideHud = Runnable {
-        gestureHud.animate().alpha(0f).setDuration(FEEDBACK_FADE_MS)
-            .withEndAction { gestureHud.visibility = View.GONE }.start()
+        for (view in listOf(gestureHud, playHud)) {
+            if (view.visibility != View.VISIBLE) continue
+            view.animate().alpha(0f).setDuration(FEEDBACK_FADE_MS)
+                .withEndAction { view.visibility = View.GONE }.start()
+        }
     }
 
-    /** [level] 0..1 draws a slider under the number; without it (play / pause) the icon sits alone in a circle. */
+    /** With a [level] (0..1): the icon, the number and a slider on a box. Without (play / pause): the icon alone in a circle. */
     private fun showHud(@DrawableRes icon: Int, text: String, level: Float? = null) {
-        val density = resources.displayMetrics.density
-        gestureHud.setBackgroundResource(if (level == null) R.drawable.bg_player_circle else R.drawable.bg_player_gesture_label)
-        gestureHud.minWidth = ((if (level == null) 0 else 144) * density).toInt()
-        val pad = (16 * density).toInt()
-        gestureHud.setPadding(pad, pad, pad, pad)
-        gestureHud.setCompoundDrawablesWithIntrinsicBounds(
-            null, ContextCompat.getDrawable(this, icon), null, level?.let { LevelBarDrawable(it, density) },
-        )
-        gestureHud.text = text
-        gestureHud.removeCallbacks(hideHud)
-        gestureHud.animate().cancel()
-        gestureHud.alpha = 1f
-        gestureHud.visibility = View.VISIBLE
+        hideHudNow()
+        val view: View = if (level == null) {
+            playHud.setImageResource(icon)
+            playHud
+        } else {
+            gestureHud.setCompoundDrawablesWithIntrinsicBounds(
+                null, ContextCompat.getDrawable(this, icon), null, LevelBarDrawable(level, resources.displayMetrics.density),
+            )
+            gestureHud.text = text
+            gestureHud
+        }
+        view.alpha = 1f
+        view.visibility = View.VISIBLE
     }
 
     private fun hideHudLater() {
@@ -1117,8 +1147,10 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun hideHudNow() {
         gestureHud.removeCallbacks(hideHud)
-        gestureHud.animate().cancel()
-        gestureHud.visibility = View.GONE
+        for (view in listOf(gestureHud, playHud)) {
+            view.animate().cancel()
+            view.visibility = View.GONE
+        }
     }
 
     private fun closeGuide() {
@@ -1319,7 +1351,12 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        playerView.layoutTransition = if (isInPictureInPictureMode) null else controlsTransition()
         playerView.useController = !isInPictureInPictureMode && !locked
+        for (view in listOf(topBar, lockButton)) {
+            view.animate().cancel()
+            view.alpha = 1f
+        }
         topBar.visibility = if (isInPictureInPictureMode || locked) View.GONE else View.VISIBLE
         lockLayer.visibility = if (locked && !isInPictureInPictureMode) View.VISIBLE else View.GONE
         lockButton.visibility = View.GONE
@@ -1424,6 +1461,8 @@ class PlayerActivity : AppCompatActivity() {
 
         /** How often the lyrics view is told the song's position (the highlight changes only when a new line starts). */
         const val LYRICS_TICK_MS = 100L
+
+        const val CONTROLS_FADE_MS = 220L
 
         /** How long the padlock stays on a locked screen. */
         const val UNLOCK_BUTTON_MS = 3000L

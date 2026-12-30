@@ -212,6 +212,18 @@
         android:textStyle="bold"
         android:visibility="gone" />
 
+    <!-- The play / pause of a double tap: a view of its own, so the icon sits exactly in the middle of its circle. -->
+    <ImageView
+        android:id="@+id/playerPlayHud"
+        android:layout_width="88dp"
+        android:layout_height="88dp"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_player_circle"
+        android:importantForAccessibility="no"
+        android:padding="20dp"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
+
     <ProgressBar
         android:id="@+id/playerLoading"
         android:layout_width="wrap_content"

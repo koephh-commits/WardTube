@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.224
+- Fixed: the play / pause icon of a double tap was not in the middle of its circle.
+- New: the player's controls fade in and out.
+- **Not compiled or tried on a phone here.**
+
 ## 2.6.223
 - New: **choose where downloads are saved** (`util/DownloadFolder.kt`): asked before the first download (default
   Download/WardTube, or a folder of your own, also on a memory card), and changed in the Library's download settings.
