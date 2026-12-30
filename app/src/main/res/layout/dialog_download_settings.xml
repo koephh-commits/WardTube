@@ -21,6 +21,38 @@
         <TextView
             style="@style/DownloadSectionLabel"
             android:layout_marginTop="4dp"
+            android:text="@string/folderSection" />
+
+        <TextView
+            android:id="@+id/tvFolderPath"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textDirection="locale"
+            android:textSize="13sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnFolderChange"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/folderChange"
+            android:textAllCaps="false" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnFolderDefault"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/folderDefault"
+            android:textAllCaps="false" />
+
+        <TextView
+            style="@style/DownloadSectionLabel"
+            android:layout_marginTop="18dp"
             android:text="@string/downloadSettingsParallel" />
 
         <TextView

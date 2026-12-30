@@ -539,4 +539,16 @@
     <string name="noticeAutoUpdate">Update the engine automatically when a download fails</string>
     <string name="noticeContinue">Continue download</string>
     <string name="noticeCancel">Cancel download</string>
+    <string name="playerResize">Resize picture</string>
+    <string name="playerLock">Lock screen</string>
+    <string name="playerUnlock">Unlock screen</string>
+    <string name="folderSection">Download location</string>
+    <string name="folderChange">Choose another folder</string>
+    <string name="folderDefault">Default location</string>
+    <string name="folderPick">Choose a folder</string>
+    <string name="folderAskTitle">Where to save downloads?</string>
+    <string name="folderAskMessage">Default: Download/WardTube.\nOr choose a folder yourself (you can create a new one in the picker). You can change this later in the Library\'s download settings.</string>
+    <string name="folderFailed">Could not use this folder</string>
+    <string name="folderInternal">Internal storage</string>
+    <string name="folderSdCard">Memory card</string>
 </resources>

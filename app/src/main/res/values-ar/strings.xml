@@ -545,4 +545,16 @@
     <string name="noticeAutoUpdate">تحديث المحرك تلقائيًا عند فشل التنزيل</string>
     <string name="noticeContinue">متابعة التنزيل</string>
     <string name="noticeCancel">إلغاء التنزيل</string>
+    <string name="playerResize">حجم الصورة</string>
+    <string name="playerLock">قفل الشاشة</string>
+    <string name="playerUnlock">فتح القفل</string>
+    <string name="folderSection">مكان التنزيل</string>
+    <string name="folderChange">اختيار مكان آخر</string>
+    <string name="folderDefault">المسار الأساسي</string>
+    <string name="folderPick">اختر بنفسك</string>
+    <string name="folderAskTitle">اختر مكان التنزيل</string>
+    <string name="folderAskMessage">المسار الأساسي: Download/WardTube\nأو اختر المجلد بنفسك (يمكنك إنشاء مجلد جديد). ويمكنك تغييره لاحقاً من إعدادات التنزيل في المكتبة.</string>
+    <string name="folderFailed">تعذر استخدام هذا المجلد</string>
+    <string name="folderInternal">الذاكرة الداخلية</string>
+    <string name="folderSdCard">بطاقة الذاكرة</string>
 </resources>

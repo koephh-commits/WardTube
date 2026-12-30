@@ -3,6 +3,7 @@
 
 package com.mwmods.wardtube.browser
 
+import com.mwmods.wardtube.ui.DownloadFolderPrompt
 import com.mwmods.wardtube.ui.StyledDialogs
 import android.Manifest
 import android.annotation.SuppressLint
@@ -1081,19 +1082,21 @@ class BrowserActivity : AppCompatActivity(), WebMedia.Host {
         /** The link was plain http and its https version answered: the message says so, with no window to confirm. */
         upgradedToHttps: Boolean = false,
     ) {
-        val safeName = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().ifEmpty { "download" }
-        try {
-            val address = RequestHeaders.attach(
-                url, referer = referer, userAgent = userAgent, cookie = CookieManager.getInstance().getCookie(url), name = null,
-                allowInsecure = allowInsecure,
-            )
-            DownloadService.startFile(this, address, safeName)
-            val started = if (upgradedToHttps) R.string.browserFileStartedHttps else R.string.browserFileStarted
-            Snackbar.make(root, getString(started, safeName), Snackbar.LENGTH_LONG)
-                .setAction(R.string.library) { startActivity(Intent(this, LibraryActivity::class.java)) }
-                .show()
-        } catch (e: Exception) {
-            snack(R.string.browserFileFailed)
+        DownloadFolderPrompt.ensureChosen(this) {
+            val safeName = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().ifEmpty { "download" }
+            try {
+                val address = RequestHeaders.attach(
+                    url, referer = referer, userAgent = userAgent, cookie = CookieManager.getInstance().getCookie(url), name = null,
+                    allowInsecure = allowInsecure,
+                )
+                DownloadService.startFile(this, address, safeName)
+                val started = if (upgradedToHttps) R.string.browserFileStartedHttps else R.string.browserFileStarted
+                Snackbar.make(root, getString(started, safeName), Snackbar.LENGTH_LONG)
+                    .setAction(R.string.library) { startActivity(Intent(this, LibraryActivity::class.java)) }
+                    .show()
+            } catch (e: Exception) {
+                snack(R.string.browserFileFailed)
+            }
         }
     }
 

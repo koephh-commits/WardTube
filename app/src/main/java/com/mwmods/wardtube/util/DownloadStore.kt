@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Environment
 import androidx.annotation.RequiresApi
 import android.provider.MediaStore
+import android.provider.DocumentsContract
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -92,6 +93,10 @@ class PendingFile internal constructor(
     internal val work: File?,
     internal val mimeType: String,
     val output: OutputStream,
+    /** A folder the person picked ([DownloadFolder]): the folder chosen, the sort folder in it and the final name. */
+    internal val tree: Uri? = null,
+    internal val dir: Uri? = null,
+    internal val name: String? = null,
 )
 
 /**
@@ -132,6 +137,15 @@ object DownloadStore {
     fun save(context: Context, fileName: String, mimeType: String, input: InputStream): Uri {
         val safeName = sanitize(fileName)
         val subFolder = subFolderFor(safeName, mimeType)
+        beginPicked(context, safeName, mimeType, subFolder)?.let { pending ->
+            try {
+                input.copyTo(pending.output)
+                return commit(context, pending)
+            } catch (e: Exception) {
+                discard(context, pending)
+                throw e
+            }
+        }
         val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             saveWithMediaStore(context, safeName, mimeType, subFolder, input)
         } else {
@@ -287,6 +301,7 @@ object DownloadStore {
      */
     fun begin(context: Context, fileName: String, mimeType: String, subFolder: String?): PendingFile {
         val safeName = sanitize(fileName)
+        beginPicked(context, safeName, mimeType, subFolder)?.let { return it }
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             beginWithMediaStore(context, safeName, mimeType, subFolder)
         } else {
@@ -298,6 +313,9 @@ object DownloadStore {
     fun commit(context: Context, pending: PendingFile): Uri {
         pending.output.close()
         val uri = pending.uri
+        if (pending.tree != null && uri != null) {
+            return DownloadFolder.finishFile(context, pending.tree, uri, pending.dir!!, pending.name!!)
+        }
         if (uri != null) {
             val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             context.contentResolver.update(uri, done, null, null)
@@ -318,8 +336,26 @@ object DownloadStore {
     /** The download failed or was cancelled: whatever was written is deleted. */
     fun discard(context: Context, pending: PendingFile) {
         runCatching { pending.output.close() }
-        pending.uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+        pending.uri?.let {
+            runCatching {
+                if (pending.tree != null) DocumentsContract.deleteDocument(context.contentResolver, it)
+                else context.contentResolver.delete(it, null, null)
+            }
+        }
         pending.work?.let { runCatching { it.delete() } }
+    }
+
+    /**
+     * A file in the picked folder. Null when the default folder is in use, or when the picked one cannot be written any
+     * more (deleted, memory card removed): the file then goes to Download/WardTube so the download is not lost.
+     */
+    private fun beginPicked(context: Context, name: String, mimeType: String, subFolder: String?): PendingFile? {
+        val tree = DownloadFolder.current(context) ?: return null
+        return runCatching {
+            val (file, dir) = DownloadFolder.createFile(context, tree, subFolder ?: FOLDER_FILES, name)
+            val out = context.contentResolver.openOutputStream(file) ?: throw IOException("Could not open the file")
+            PendingFile(file, null, null, mimeType, out, tree, dir, name)
+        }.getOrNull()
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -386,6 +422,10 @@ object DownloadStore {
         val newName = if (extension.isEmpty()) clean else "$clean.$extension"
         if (newName == item.name) return RenameResult.Done
         val resolver = context.contentResolver
+        if (DocumentsContract.isDocumentUri(context, item.uri)) {
+            val renamed = runCatching { DocumentsContract.renameDocument(resolver, item.uri, newName) }
+            return if (renamed.isSuccess) RenameResult.Done else RenameResult.Failed
+        }
         return try {
             val path = item.path
             if (path != null) renameLegacy(context, item, File(path), newName) else renameInMediaStore(resolver, item, newName)
@@ -425,9 +465,18 @@ object DownloadStore {
 
     // ---- Listing ----
 
-    /** Every file saved by this app, newest first. */
-    @Suppress("DEPRECATION")
+    /** Every file saved by this app, newest first: the default folder's and the picked folders'. */
     fun query(context: Context): List<DownloadItem> {
+        val standard = queryStandard(context)
+        val picked = DownloadFolder.list(context)
+        if (picked.isEmpty()) return standard
+        // A picked folder inside Download/WardTube is listed by both: one row for each file.
+        val known = standard.mapTo(HashSet()) { it.name to it.sizeBytes }
+        return (standard + picked.filter { (it.name to it.sizeBytes) !in known }).sortedByDescending { it.dateAddedSec }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun queryStandard(context: Context): List<DownloadItem> {
         val legacy = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
         if (legacy) {
             val indexed = queryCollection(

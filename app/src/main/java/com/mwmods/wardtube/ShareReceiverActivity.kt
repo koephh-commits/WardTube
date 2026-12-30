@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.mwmods.wardtube.download.Downloader
+import com.mwmods.wardtube.ui.DownloadFolderPrompt
 import com.mwmods.wardtube.util.Permissions
 import com.mwmods.wardtube.util.ShareLinks
 
@@ -114,7 +115,7 @@ class ShareReceiverActivity : AppCompatActivity() {
      */
     override fun onStop() {
         super.onStop()
-        if (!waitingForPermission && !isChangingConfigurations) finish()
+        if (!waitingForPermission && !DownloadFolderPrompt.picking && !isChangingConfigurations) finish()
     }
 
     private fun shouldAskForNotifications(): Boolean {

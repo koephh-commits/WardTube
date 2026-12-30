@@ -15,6 +15,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:resize_mode="fit"
+        app:controller_layout_id="@layout/view_player_controls"
         app:show_buffering="never"
         app:use_controller="true" />
 
@@ -167,6 +168,31 @@
         android:textDirection="ltr"
         android:textSize="22sp"
         android:visibility="gone" />
+
+    <!-- Screen lock. While locked, the layer takes every touch (no gesture, no control) and a tap on it only brings the
+         padlock back. The padlock shows with the controls when unlocked, and by itself when locked. -->
+    <View
+        android:id="@+id/playerLockLayer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="true"
+        android:focusable="true"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <ImageButton
+        android:id="@+id/playerLock"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center_vertical|right"
+        android:layout_marginLeft="24dp"
+        android:layout_marginRight="24dp"
+        android:background="@drawable/bg_player_circle"
+        android:contentDescription="@string/playerLock"
+        android:padding="12dp"
+        android:src="@drawable/ic_player_lock_open"
+        android:visibility="gone"
+        tools:ignore="RtlHardcoded" />
 
     <!-- In the middle, clear of the finger: the sun / speaker of an up / down swipe and the play / pause of a double tap. -->
     <TextView

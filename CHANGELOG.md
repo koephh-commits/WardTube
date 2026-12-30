@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.6.223
+- New: **choose where downloads are saved** (`util/DownloadFolder.kt`): asked before the first download (default
+  Download/WardTube, or a folder of your own, also on a memory card), and changed in the Library's download settings.
+  Files of earlier folders stay in the Library.
+- **Not compiled or tried on a phone here.**
+
+## 2.6.222
+- Improved: the built-in player has its own controls (`layout/view_player_controls.xml`): time bar between the two times,
+  a round play / pause button, previous / next, picture size (fit, crop, stretch) and rotate. The 10-second buttons in the
+  middle are gone (double tap on a side does it).
+- New: **screen lock** button.
+- Improved: filled play / pause icons on a double tap; a slider under the brightness / volume number.
+- New: **video and audio files open in the player from other apps** ("Open with" and "Share").
+- **Not compiled or tried on a phone here.**
+
 ## 2.6.221
 - Changed: no brightness swipe over a song (or a video heard as sound): the screen keeps the phone's own brightness. The volume
   swipe stays.

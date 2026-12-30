@@ -41,6 +41,7 @@ import com.google.android.material.chip.ChipGroup
 import com.google.android.material.snackbar.Snackbar
 import com.mwmods.wardtube.Prefs
 import com.mwmods.wardtube.ui.DownloadNoticeSheet
+import com.mwmods.wardtube.ui.DownloadFolderPrompt
 import com.mwmods.wardtube.R
 import com.mwmods.wardtube.ui.LibraryActivity
 import com.mwmods.wardtube.ui.RemoteThumbnails
@@ -845,7 +846,9 @@ object Downloader {
         // Until "Don't show again" is pressed, the person is told first why a download can fail. The download joins the
         // queue only when they go on; Cancel or Back drops it.
         DownloadNoticeSheet.showIfNeeded(activity, onCancel = onClosed) {
-            addToQueue(activity, targets, options, snackbarAnchor, message, onClosed)
+            DownloadFolderPrompt.ensureChosen(activity, onCancel = onClosed) {
+                addToQueue(activity, targets, options, snackbarAnchor, message, onClosed)
+            }
         }
     }
 

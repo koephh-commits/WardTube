@@ -24,6 +24,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.DocumentsContract
+import com.mwmods.wardtube.util.DownloadFolder
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
@@ -205,6 +207,18 @@ class LibraryActivity : AppCompatActivity() {
             if (items.isEmpty()) return@registerForActivityResult
             if (granted) deleteItems(items) else toast(getString(R.string.storagePermissionDenied))
         }
+
+    /** The settings' "Change folder": [onFolderPicked] refreshes the open window. */
+    private var onFolderPicked: () -> Unit = {}
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree == null) return@registerForActivityResult
+        if (DownloadFolder.use(this, tree)) {
+            onFolderPicked()
+            loadFiles(showSpinner = false)
+        } else {
+            toast(getString(R.string.folderFailed))
+        }
+    }
 
     private val systemDelete =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -824,6 +838,22 @@ class LibraryActivity : AppCompatActivity() {
             showTotal()
         }
 
+        val folderPath = view.findViewById<TextView>(R.id.tvFolderPath)
+        val folderDefault = view.findViewById<View>(R.id.btnFolderDefault)
+        fun showFolder() {
+            folderPath.text = DownloadFolder.label(this)
+            folderDefault.visibility = if (DownloadFolder.current(this) == null) View.GONE else View.VISIBLE
+        }
+        onFolderPicked = ::showFolder
+        view.findViewById<View>(R.id.btnFolderChange).setOnClickListener {
+            runCatching { folderPicker.launch(null) }.onFailure { toast(getString(R.string.folderFailed)) }
+        }
+        folderDefault.setOnClickListener {
+            runCatching { DownloadFolder.useDefault(this) }
+            showFolder()
+        }
+        showFolder()
+
         fillChips(parallelGroup, counts.map { it.toString() }, counts.indexOf(prefs.maxParallelDownloads)) { index ->
             prefs.maxParallelDownloads = counts[index]
             saved()
@@ -1119,6 +1149,10 @@ class LibraryActivity : AppCompatActivity() {
     }
 
     private fun attemptDelete(item: DownloadItem): DeleteOutcome {
+        if (DocumentsContract.isDocumentUri(this, item.uri)) {
+            val gone = runCatching { DocumentsContract.deleteDocument(contentResolver, item.uri) }.getOrDefault(false)
+            return if (gone) DeleteOutcome.Done else DeleteOutcome.Failed
+        }
         return try {
             // Android 9 and older: remove the real file first, then its MediaStore row.
             item.path?.let { File(it).delete() }

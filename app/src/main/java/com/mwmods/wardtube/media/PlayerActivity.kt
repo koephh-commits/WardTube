@@ -24,6 +24,11 @@ import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
+import android.provider.OpenableColumns
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.IntentCompat
+import androidx.media3.ui.AspectRatioFrameLayout
+import com.mwmods.wardtube.util.Permissions
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -123,8 +128,25 @@ class PlayerActivity : AppCompatActivity() {
     /** The moon on the title bar: the sleep timer (the same one as the Library's), with the time left beside it. */
     private lateinit var sleepButton: SleepTimerButton
 
-    /** The "rotate screen" button in the controller's row of buttons; null if the controller has no such row. */
-    private var rotateButton: ImageButton? = null
+    // The player's own controls (view_player_controls).
+    private lateinit var rotateButton: ImageButton
+    private lateinit var resizeButton: ImageButton
+    private lateinit var playPauseButton: ImageButton
+
+    // Screen lock.
+    private lateinit var lockButton: ImageButton
+    private lateinit var lockLayer: View
+    private var locked = false
+    private var orientationBeforeLock = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+
+    /** The file came from another app ("Open with" / "Share"): closing the player goes back there. */
+    private var openedFromOutside = false
+
+    /** A file:// address needs the storage permission; asked once, then the file is opened again. */
+    private val askMedia = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (Permissions.hasReadMedia(this)) handle(intent)
+        else showError(getString(R.string.playerError))
+    }
     private lateinit var seekFeedback: TextView
     private lateinit var swipePreview: TextView
     private lateinit var gestures: PlayerGestures
@@ -189,6 +211,7 @@ class PlayerActivity : AppCompatActivity() {
 
     /** The room the status bar / camera cut-out takes at the top: the music panel starts below the title bar. */
     private var panelTopInset = 0
+    private var panelBottomInset = 0
 
     /** Gives the lyrics view the song's position a few times a second, so the sung line is highlighted and followed. */
     private val tickHandler = Handler(Looper.getMainLooper())
@@ -210,12 +233,14 @@ class PlayerActivity : AppCompatActivity() {
         // The little window follows the player: the picture's shape, and the play / pause button.
         override fun onVideoSizeChanged(videoSize: VideoSize) = updatePipParams()
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updatePlayPauseButton()
             updatePipParams()
             updateKeepAwake()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (playWhenReady) playerView.controllerAutoShow = true
+            updatePlayPauseButton()
             updatePipParams()
             updateKeepAwake()
         }
@@ -237,6 +262,7 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun onPlaybackStateChanged(state: Int) {
             loading.visibility = if (state == Player.STATE_BUFFERING && controller?.playWhenReady == true) View.VISIBLE else View.GONE
+            updatePlayPauseButton()
             updatePipParams()
             updateKeepAwake()
         }
@@ -298,10 +324,11 @@ class PlayerActivity : AppCompatActivity() {
         playerView.setShowShuffleButton(true)
         playerView.setShowSubtitleButton(true)
         playerView.setRepeatToggleModes(RepeatModeUtil.REPEAT_TOGGLE_MODE_ONE or RepeatModeUtil.REPEAT_TOGGLE_MODE_ALL)
+        setUpControls()
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
             topBar.visibility = if (isInPictureInPictureMode) View.GONE else v
+            if (!locked) lockButton.visibility = if (isInPictureInPictureMode) View.GONE else v
         })
-        addRotateButton()
 
         // The title bar starts below the status bar / camera cut-out.
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(topBar) { v, insets ->
@@ -333,6 +360,7 @@ class PlayerActivity : AppCompatActivity() {
             controller = c
             c.addListener(listener)
             playerView.player = c
+            updatePlayPauseButton()
             updateKind(c.currentTracks)
             updateKeepAwake()
             updateTitle(c.mediaMetadata)
@@ -351,9 +379,159 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun handle(intent: Intent) {
         errorView.visibility = View.GONE
+        // Brought back from Recents: the other app's read grant may be gone, and the player already has what it was playing.
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         when {
-            intent.hasExtra(PlayerLauncher.EXTRA_URIS) -> playFiles(intent)
+            intent.hasExtra(PlayerLauncher.EXTRA_URIS) && intent.action == null -> {
+                openedFromOutside = false
+                setLocked(false)
+                playFiles(intent)
+            }
+            !fromHistory && externalUris(intent).isNotEmpty() -> playExternal(externalUris(intent))
             // Opened again from the notification: nothing new to start, the player is already there.
+        }
+    }
+
+    /**
+     * The files another app asked to open or shared. Only content:// and file:// (the activity is open to every app), and
+     * never a file inside this app's own storage.
+     */
+    private fun externalUris(intent: Intent): List<Uri> {
+        val uris = when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND ->
+                listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE ->
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+            else -> emptyList()
+        }
+        return uris.filter { uri ->
+            when (uri.scheme) {
+                "content" -> true
+                "file" -> runCatching {
+                    !File(uri.path.orEmpty()).canonicalPath.startsWith(File(applicationInfo.dataDir).canonicalPath)
+                }.getOrDefault(false)
+                else -> false
+            }
+        }
+    }
+
+    private fun playExternal(uris: List<Uri>) {
+        openedFromOutside = true
+        setLocked(false)
+        if (uris.any { it.scheme == "file" } && !Permissions.hasReadMedia(this)) {
+            askMedia.launch(Permissions.readMedia())
+            return
+        }
+        prepareJob?.cancel()
+        LyricsStore.clear()
+        libraryQueue.reset()
+        prepareJob = lifecycleScope.launch {
+            val items = withContext(Dispatchers.IO) { uris.map { item(it, displayName(it), emptyList()) } }
+            start(items, 0)
+        }
+    }
+
+    /** The file's name without its extension, as the other app's provider gives it. */
+    private fun displayName(uri: Uri): String {
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+        return name.substringBeforeLast('.')
+    }
+
+    // ---- The controls and the screen lock ----
+
+    private fun setUpControls() {
+        rotateButton = playerView.findViewById(R.id.playerRotate)
+        resizeButton = playerView.findViewById(R.id.playerResize)
+        playPauseButton = playerView.findViewById(R.id.playerPlayPause)
+        lockButton = findViewById(R.id.playerLock)
+        lockLayer = findViewById(R.id.playerLockLayer)
+        // Media3's animations are made for its own layout.
+        playerView.setControllerAnimationEnabled(false)
+        rotateButton.setOnClickListener { rotateScreen() }
+        resizeButton.setOnClickListener { nextResizeMode() }
+        playPauseButton.setOnClickListener {
+            val c = controller ?: return@setOnClickListener
+            if (isPlayingNow(c)) {
+                c.pause()
+            } else {
+                if (c.playbackState == Player.STATE_IDLE) c.prepare()
+                if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition()
+                c.play()
+            }
+            playerView.showController()
+        }
+        lockButton.setOnClickListener { setLocked(!locked) }
+        lockLayer.setOnClickListener { showUnlockButton() }
+        onBackPressedDispatcher.addCallback(this, unlockHintOnBack)
+        // The controls stay clear of the navigation bar (upright) and of the camera cut-out (sideways).
+        val bottom = playerView.findViewById<View>(R.id.playerBottomControls)
+        val side = bottom.paddingLeft
+        val below = bottom.paddingBottom
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(bottom) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(side + bars.left, v.paddingTop, side + bars.right, below + bars.bottom)
+            panelBottomInset = bars.bottom
+            layoutAudioPanel()
+            insets
+        }
+    }
+
+    private fun updatePlayPauseButton() {
+        val c = controller ?: return
+        val playing = isPlayingNow(c)
+        playPauseButton.setImageResource(if (playing) R.drawable.ic_player_btn_pause else R.drawable.ic_player_btn_play)
+        playPauseButton.contentDescription = getString(if (playing) R.string.pipPause else R.string.pipPlay)
+    }
+
+    /** Fit (the whole picture), then fill the screen by cropping, then stretch. */
+    private fun nextResizeMode() {
+        playerView.resizeMode = when (playerView.resizeMode) {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        playerView.showController()
+    }
+
+    private val hideUnlockButton = Runnable { if (locked) lockButton.visibility = View.GONE }
+
+    /** Back does nothing while locked but show the way out. */
+    private val unlockHintOnBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = showUnlockButton()
+    }
+
+    private fun showUnlockButton() {
+        lockButton.removeCallbacks(hideUnlockButton)
+        lockButton.visibility = View.VISIBLE
+        lockButton.postDelayed(hideUnlockButton, UNLOCK_BUTTON_MS)
+    }
+
+    /** Locked: no touch reaches the picture or the controls, and the screen does not turn with the phone. */
+    private fun setLocked(on: Boolean) {
+        if (locked == on) return
+        locked = on
+        unlockHintOnBack.isEnabled = on
+        lockButton.removeCallbacks(hideUnlockButton)
+        lockButton.setImageResource(if (on) R.drawable.ic_lock_24dp else R.drawable.ic_player_lock_open)
+        lockButton.contentDescription = getString(if (on) R.string.playerUnlock else R.string.playerLock)
+        lockLayer.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) {
+            clearGestureFeedback()
+            orientationBeforeLock = requestedOrientation
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            playerView.hideController()
+            playerView.useController = false
+            topBar.visibility = View.GONE
+            showUnlockButton()
+        } else {
+            requestedOrientation = orientationBeforeLock
+            playerView.useController = !isInPictureInPictureMode
+            playerView.showController()
         }
     }
 
@@ -507,7 +685,8 @@ class PlayerActivity : AppCompatActivity() {
         // Only a picture can go into the little window; a song has nothing to show there.
         pipButton.visibility = if (pipSupported && hasVideo) View.VISIBLE else View.GONE
         // Turning the screen is for a picture; a song has the words, which are read the same either way up.
-        rotateButton?.visibility = if (hasVideo) View.VISIBLE else View.GONE
+        rotateButton.visibility = if (hasVideo) View.VISIBLE else View.INVISIBLE
+        resizeButton.visibility = if (hasVideo) View.VISIBLE else View.INVISIBLE
         // Audio only is offered for any file that has a picture track, also while that picture is switched off.
         audioOnlyButton.visibility = if (tracks.isTypeSupported(C.TRACK_TYPE_VIDEO)) View.VISIBLE else View.GONE
         updateAudioOnlyButton()
@@ -515,35 +694,6 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     // ---- Rotating the screen ----
-
-    /**
-     * Puts a "rotate screen" button in the controller's own row of control buttons (the one with shuffle, repeat and the
-     * subtitles), just before the subtitles button, so it sits with the other controls and not in the title bar. The row is
-     * Media3's, found by its name: a controller without that row simply gets no button. Shown only for a picture ([updateKind]).
-     */
-    private fun addRotateButton() {
-        val row = playerView.findViewById<ViewGroup>(resources.getIdentifier("exo_basic_controls", "id", packageName)) ?: return
-        val density = resources.displayMetrics.density
-        val size = (48 * density).toInt()
-        val pad = (12 * density).toInt()
-        val button = ImageButton(this)
-        val ripple = TypedValue()
-        if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) {
-            button.setBackgroundResource(ripple.resourceId)
-        } else {
-            button.setBackgroundColor(0)
-        }
-        button.setPadding(pad, pad, pad, pad)
-        button.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        button.setImageResource(R.drawable.ic_screen_rotation_24dp)
-        button.contentDescription = getString(R.string.playerRotate)
-        button.visibility = View.GONE
-        button.setOnClickListener { rotateScreen() }
-        val subtitle = row.findViewById<View>(resources.getIdentifier("exo_subtitle", "id", packageName))
-        val at = if (subtitle != null && subtitle.parent === row) row.indexOfChild(subtitle) else 0
-        row.addView(button, at, ViewGroup.LayoutParams(size, size))
-        rotateButton = button
-    }
 
     /**
      * Turns the screen to the other way (sideways when upright, upright when sideways) and keeps it there, also when the phone is
@@ -604,7 +754,7 @@ class PlayerActivity : AppCompatActivity() {
             audioPanel.paddingLeft,
             if (words) panelTopInset + (60 * density).toInt() else 0,
             audioPanel.paddingRight,
-            ((if (words) 116 else 96) * density).toInt(),
+            ((if (words) 164 else 150) * density).toInt() + panelBottomInset,
         )
     }
 
@@ -685,6 +835,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun showError(message: String) {
+        setLocked(false)
         loading.visibility = View.GONE
         errorView.text = message
         errorView.visibility = View.VISIBLE
@@ -759,11 +910,11 @@ class PlayerActivity : AppCompatActivity() {
             val level = (levelStart + change).coerceIn(0f, 1f)
             if (levelIsBrightness) {
                 setBrightness(level)
-                showHud(R.drawable.ic_player_brightness, percent(level))
+                showHud(R.drawable.ic_player_brightness, percent(level), level)
             } else {
                 val shown = setVolume(level)
                 val icon = if (shown == 0f) R.drawable.ic_player_volume_off else R.drawable.ic_player_volume
-                showHud(icon, percent(shown))
+                showHud(icon, percent(shown), shown)
             }
         }
 
@@ -879,7 +1030,7 @@ class PlayerActivity : AppCompatActivity() {
                 songDragY = ev.y
                 songDragging = false
                 val edge = PlayerGestures.EDGE_GUARD_DP * resources.displayMetrics.density
-                songDragPossible = isMusic && !isInPictureInPictureMode && guide.visibility != View.VISIBLE &&
+                songDragPossible = isMusic && !locked && !isInPictureInPictureMode && guide.visibility != View.VISIBLE &&
                     ev.y > edge && ev.y < playerView.height - edge
             }
             MotionEvent.ACTION_MOVE -> {
@@ -942,8 +1093,16 @@ class PlayerActivity : AppCompatActivity() {
             .withEndAction { gestureHud.visibility = View.GONE }.start()
     }
 
-    private fun showHud(@DrawableRes icon: Int, text: String) {
-        gestureHud.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
+    /** [level] 0..1 draws a slider under the number; without it (play / pause) the icon sits alone in a circle. */
+    private fun showHud(@DrawableRes icon: Int, text: String, level: Float? = null) {
+        val density = resources.displayMetrics.density
+        gestureHud.setBackgroundResource(if (level == null) R.drawable.bg_player_circle else R.drawable.bg_player_gesture_label)
+        gestureHud.minWidth = ((if (level == null) 0 else 144) * density).toInt()
+        val pad = (16 * density).toInt()
+        gestureHud.setPadding(pad, pad, pad, pad)
+        gestureHud.setCompoundDrawablesWithIntrinsicBounds(
+            null, ContextCompat.getDrawable(this, icon), null, level?.let { LevelBarDrawable(it, density) },
+        )
         gestureHud.text = text
         gestureHud.removeCallbacks(hideHud)
         gestureHud.animate().cancel()
@@ -1160,8 +1319,10 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        playerView.useController = !isInPictureInPictureMode
-        topBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        playerView.useController = !isInPictureInPictureMode && !locked
+        topBar.visibility = if (isInPictureInPictureMode || locked) View.GONE else View.VISIBLE
+        lockLayer.visibility = if (locked && !isInPictureInPictureMode) View.VISIBLE else View.GONE
+        lockButton.visibility = View.GONE
         if (isInPictureInPictureMode) {
             clearGestureFeedback()
             guide.visibility = View.GONE // not for the little window; it comes again next time if it was not closed
@@ -1237,6 +1398,8 @@ class PlayerActivity : AppCompatActivity() {
     override fun finish() {
         // Leaving a video screen stops the video; music goes on in the background.
         if (audioPanel.visibility != View.VISIBLE) controller?.pause()
+        // Opened by another app: that app comes back, not this one's main screen.
+        if (openedFromOutside) moveTaskToBack(true)
         super.finish()
     }
 
@@ -1261,6 +1424,9 @@ class PlayerActivity : AppCompatActivity() {
 
         /** How often the lyrics view is told the song's position (the highlight changes only when a new line starts). */
         const val LYRICS_TICK_MS = 100L
+
+        /** How long the padlock stays on a locked screen. */
+        const val UNLOCK_BUTTON_MS = 3000L
 
         /** How long the double tap's label stays, and how long its fade takes. */
         const val FEEDBACK_MS = 650L
