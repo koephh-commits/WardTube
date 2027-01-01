@@ -228,6 +228,8 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before anything touches the window (enableEdgeToEdge does): it switches to AppTheme.
         installSplashScreen()
+        // After an update the guides and notices are shown once more (they are read further down).
+        Prefs(this).showMessagesAgainAfterUpdate(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -1860,7 +1862,8 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
         container.touchFilter = null
         if (!fullscreen) return
         val gestures = FullscreenGestures(
-            container, window, { target }, container::passTouch, showGuide = !prefs.fullscreenGuideShown,
+            container, window, { target }, container::passTouch, onExit = ::exitFullscreen,
+            showGuide = !prefs.fullscreenGuideShown,
         ) { prefs.fullscreenGuideShown = true }
         fullscreenGestures = gestures
         container.touchFilter = gestures::onTouch

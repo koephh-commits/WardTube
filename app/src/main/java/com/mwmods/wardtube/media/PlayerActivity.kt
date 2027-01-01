@@ -283,6 +283,8 @@ class PlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player)
+        // The player can be the first screen after an update ("Open with"): before its guide is read.
+        prefs.showMessagesAgainAfterUpdate(this)
         playerView = findViewById(R.id.playerView)
         topBar = findViewById(R.id.playerTopBar)
         pipDim = findViewById(R.id.playerPipDim)
@@ -937,6 +939,11 @@ class PlayerActivity : AppCompatActivity() {
             showHud(if (play) R.drawable.ic_player_play else R.drawable.ic_player_pause, "")
             hideHudLater()
         }
+
+        // A song keeps its swipes as they were (its words scroll up and down in the middle).
+        override fun canExitBySwipe() = !isMusic
+
+        override fun onExitSwipe() = finish()
 
         override fun onLevelStart(brightness: Boolean) {
             levelIsBrightness = brightness

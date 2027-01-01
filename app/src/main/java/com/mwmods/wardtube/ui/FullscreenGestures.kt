@@ -21,14 +21,16 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.mwmods.wardtube.R
 import com.mwmods.wardtube.media.LevelBarDrawable
+import com.mwmods.wardtube.media.PlayerGestures
 import com.mwmods.wardtube.media.PlayerGuideView
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * The Library player's gestures over YouTube's full-screen video: an up / down swipe changes the brightness (left half) or
- * the volume (right half), and a double tap in the middle pauses / plays. Every other touch goes to the page as before, so
+ * The Library player's gestures over YouTube's full-screen video: an up / down swipe changes the brightness (left third) or
+ * the volume (right third), a swipe down in the middle third leaves full screen, and a double tap in the middle pauses /
+ * plays. Every other touch goes to the page as before, so
  * its buttons, its time bar and its own double tap at the sides (10 seconds) keep working.
  *
  * A tap in the middle is held for the double-tap time before the page gets it: otherwise the first tap would bring up the
@@ -42,6 +44,8 @@ internal class FullscreenGestures(
     private val page: () -> WebView?,
     /** Gives a touch event to the full-screen video (the container's own dispatch). */
     private val send: (MotionEvent) -> Boolean,
+    /** A swipe down in the middle third: leave full screen. */
+    private val onExit: () -> Unit,
     /** The guide to the gestures has not been closed yet: it is drawn over the video. */
     showGuide: Boolean,
     private val onGuideClosed: () -> Unit,
@@ -59,6 +63,9 @@ internal class FullscreenGestures(
 
         /** A swipe for brightness / volume. */
         LEVEL,
+
+        /** A swipe down in the middle, on its way to leaving full screen. */
+        EXIT,
 
         /** The second tap of a double tap: nothing is left to do with it. */
         DONE,
@@ -127,6 +134,7 @@ internal class FullscreenGestures(
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (state == State.HELD) release()
                 if (state == State.WATCHING) state = State.PAGE
+                if (state == State.EXIT) state = State.DONE // two fingers: not a swipe to leave
             }
             MotionEvent.ACTION_MOVE -> when (state) {
                 State.HELD, State.WATCHING -> onMove(ev)
@@ -137,6 +145,12 @@ internal class FullscreenGestures(
                 handler.removeCallbacks(longPress)
                 if (state == State.LEVEL) {
                     hideHudLater()
+                    return true
+                }
+                if (state == State.EXIT) {
+                    val far = ev.y - downY >= PlayerGestures.EXIT_SWIPE_DP * density
+                    // Posted: leaving removes the video's view, which must not happen inside its own touch.
+                    if (far && ev.actionMasked == MotionEvent.ACTION_UP) handler.post { onExit() }
                     return true
                 }
                 if (state == State.HELD) {
@@ -201,6 +215,13 @@ internal class FullscreenGestures(
             return
         }
         if (free == null) return // the page has not answered yet: a later move decides
+        val third = container.width / 3f
+        val inMiddle = downX >= third && downX <= third * 2f
+        // Up in the middle is not a gesture of the app: the page's own.
+        if (inMiddle && ev.y < downY) {
+            if (state == State.HELD) release() else state = State.PAGE
+            return
+        }
         if (state == State.WATCHING) {
             val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
             send(cancel)
@@ -208,6 +229,10 @@ internal class FullscreenGestures(
         } else {
             held?.recycle()
             held = null
+        }
+        if (inMiddle) {
+            state = State.EXIT
+            return
         }
         state = State.LEVEL
         brightnessSide = downX < container.width / 2f

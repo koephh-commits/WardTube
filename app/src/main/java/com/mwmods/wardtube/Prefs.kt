@@ -6,6 +6,7 @@ package com.mwmods.wardtube
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import androidx.core.content.pm.PackageInfoCompat
 
 /**
  * Typed access to the app's SharedPreferences.
@@ -20,6 +21,22 @@ class Prefs(context: Context) {
 
     init {
         if (sp.contains(LEGACY_BOOKMARKS)) sp.edit { remove(LEGACY_BOOKMARKS) }
+    }
+
+    /**
+     * Once after each installed update: the gesture guides and the download messages are shown again, also to someone
+     * who closed them, as what they explain may be new.
+     */
+    fun showMessagesAgainAfterUpdate(context: Context) {
+        val version = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
+        if (sp.getLong(MESSAGES_VERSION, 0L) == version) return
+        sp.edit {
+            remove(PLAYER_GUIDE_SHOWN)
+            remove(FULLSCREEN_GUIDE_SHOWN)
+            remove(DOWNLOAD_GUIDE_HIDDEN)
+            remove(DOWNLOAD_NOTICE_HIDDEN)
+            putLong(MESSAGES_VERSION, version)
+        }
     }
 
     var homepage: String
@@ -213,6 +230,7 @@ class Prefs(context: Context) {
         private const val PREFER_H264 = "preferH264"
         private const val PLAYER_GUIDE_SHOWN = "playerGuideShown"
         private const val FULLSCREEN_GUIDE_SHOWN = "fullscreenGuideShown"
+        private const val MESSAGES_VERSION = "messagesShownForVersion"
         private const val PLAYER_CHOICE = "libraryPlayerChoice"
         private const val COOKIES = "cookiesEnabled"
         private const val AD_BLOCK = "adBlockEnabled"

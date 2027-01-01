@@ -486,7 +486,15 @@
     <!-- The unit after the number on the player's double-tap label: "+10 s" -->
     <string name="playerSecondsShort">s</string>
     <!-- The line of the gestures' guide -->
-    <string name="playerGuideHint">Double tap: middle to pause, right to go forward and left to go back 10 seconds</string>
+    <string name="playerGuideHint">Double tap the middle to pause or play, the sides to move 10 seconds. Swipe up or down at the left for brightness, at the right for volume, and down in the middle to leave.</string>
+    <string name="guideBrightness">Swipe up / down\nBrightness</string>
+    <string name="guideVolume">Swipe up / down\nVolume</string>
+    <string name="guideBack">Double tap\nBack 10 s</string>
+    <string name="guideForward">Double tap\nForward 10 s</string>
+    <string name="guidePause">Double tap\nPause / Play</string>
+    <string name="guideSeek">Swipe sideways\nSeek</string>
+    <string name="guideExit">Swipe down\nExit full screen</string>
+    <string name="guideExitVideo">Swipe down\nClose the video</string>
 
     <!-- Built-in player: the queue sheet (QueueSheet) and the audio-only switch -->
     <string name="playerQueue">Queue</string>

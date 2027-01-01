@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.229
+- New: a swipe down in the middle third leaves full screen (YouTube's video) or closes the player (a Library video);
+  brightness and volume swipes are now on the left and right thirds only (songs unchanged).
+- Improved: the gesture guide shows the three parts of the screen, with words under each gesture.
+- New: after installing an update the gesture guides and the download messages are shown once more.
+- **Not compiled or tried on a phone here.**
+
 ## 2.6.228
 - Fixed: the gesture guide now says which side goes forward and which goes back.
 - **Not compiled or tried on a phone here.**

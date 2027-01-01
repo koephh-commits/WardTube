@@ -20,7 +20,8 @@ import kotlin.math.hypot
  *   the screen, not the reading direction.
  * - **Quick taps after a double tap** keep adding 10 seconds in the same direction (20, 30, ...) as long as each one comes
  *   less than [CHAIN_MS] after the last. A tap on the other half starts again from 10 in that direction.
- * - **An up / down swipe** on the left half changes the screen's brightness, on the right half the volume.
+ * - **An up / down swipe** on the left half changes the screen's brightness, on the right half the volume. Over a video the
+ *   middle third is not for either: **a swipe down** there leaves the player.
  * - **A sideways swipe** (video or song) moves the position: the finger's distance becomes time ([spanFor]) and the new place is
  *   shown while the finger is down; the video jumps there when the finger leaves (one seek, not one per move, so a slow
  *   phone is not flooded).
@@ -49,6 +50,12 @@ internal class PlayerGestures(context: Context, private val host: Host) {
 
         /** A double tap in the middle of the screen: pause, or play again. */
         fun onCenterDoubleTap()
+
+        /** A swipe down in the middle third may leave the player. False: the middle belongs to brightness / volume. */
+        fun canExitBySwipe(): Boolean
+
+        /** A swipe down in the middle third ended far enough: leave the player. */
+        fun onExitSwipe()
 
         /** An up / down swipe began: on the left half ([brightness] true) or on the right half (the volume). */
         fun onLevelStart(brightness: Boolean)
@@ -84,7 +91,8 @@ internal class PlayerGestures(context: Context, private val host: Host) {
     private val config = ViewConfiguration.get(context)
 
     /** A drag that starts this close to the top or bottom edge is the phone's own (status bar, home), not brightness / volume. */
-    private val edgeGuard = EDGE_GUARD_DP * context.resources.displayMetrics.density
+    private val density = context.resources.displayMetrics.density
+    private val edgeGuard = EDGE_GUARD_DP * density
     private val touchSlop = config.scaledTouchSlop
     private val doubleTapSlop = config.scaledDoubleTapSlop
     private val doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout().toLong()
@@ -108,6 +116,7 @@ internal class PlayerGestures(context: Context, private val host: Host) {
     private var moved = false
     private var swiping = false
     private var levelling = false
+    private var exiting = false
     private var swipeStartMs = 0L
     private var swipeTargetMs = 0L
 
@@ -129,6 +138,7 @@ internal class PlayerGestures(context: Context, private val host: Host) {
                 moved = false
                 swiping = false
                 levelling = false
+                exiting = false
                 tapSeek = false
                 if (isSecondTap(ev)) {
                     tapSeek = true
@@ -140,6 +150,7 @@ internal class PlayerGestures(context: Context, private val host: Host) {
                 tapSeek -> Unit
                 swiping -> endSwipe(commit = true)
                 levelling -> endLevel()
+                exiting -> if (ev.y - downY >= EXIT_SWIPE_DP * density) host.onExitSwipe()
                 !moved -> onTap(ev)
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -165,10 +176,14 @@ internal class PlayerGestures(context: Context, private val host: Host) {
                 lastTapTime = 0L
                 host.onSwipeStart()
             } else if (abs(dy) > abs(dx) && downY > edgeGuard && downY < host.surfaceHeight() - edgeGuard) {
-                levelling = true
                 handler.removeCallbacks(singleTap)
                 lastTapTime = 0L
-                host.onLevelStart(brightness = downX < host.surfaceWidth() / 2f)
+                if (isMiddle(downX) && host.canExitBySwipe()) {
+                    exiting = true
+                } else {
+                    levelling = true
+                    host.onLevelStart(brightness = downX < host.surfaceWidth() / 2f)
+                }
             }
         }
         if (levelling) {
@@ -334,5 +349,8 @@ internal class PlayerGestures(context: Context, private val host: Host) {
         const val FULL_RANGE_PART = 0.7f
 
         const val EDGE_GUARD_DP = 40f
+
+        /** A swipe down in the middle must be at least this long to leave. */
+        const val EXIT_SWIPE_DP = 80f
     }
 }
