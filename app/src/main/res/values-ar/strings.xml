@@ -492,6 +492,8 @@
     <!-- الوحدة بعد الرقم على ملصق النقر المزدوج في المشغّل: «+10 ث» -->
     <string name="playerSecondsShort">ث</string>
     <!-- The line of the gestures' guide -->
+    <string name="fullscreenLock">قفل الإيماءات</string>
+    <string name="fullscreenLockedHint">الإيماءات مقفلة، افتح القفل لإعادة تشغيلها</string>
     <string name="playerGuideHint">انقر مرتين في المنتصف للإيقاف المؤقت أو التشغيل، وعلى الجانبين للتقديم والترجيع 10 ثوانٍ. اسحب لأعلى أو لأسفل يسارًا للإضاءة ويمينًا للصوت، واسحب لأسفل في المنتصف للخروج.</string>
     <string name="guideBrightness">اسحب لأعلى أو لأسفل\nالإضاءة</string>
     <string name="guideVolume">اسحب لأعلى أو لأسفل\nالصوت</string>

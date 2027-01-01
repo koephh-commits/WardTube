@@ -346,7 +346,9 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
             override fun handleOnBackPressed() {
                 when {
                     sideMenu.isOpen() -> sideMenu.back()
-                    isFullscreen -> if (fullscreenGestures?.closeGuide() != true) exitFullscreen()
+                    isFullscreen -> if (fullscreenGestures?.closeGuide() != true &&
+                        fullscreenGestures?.showLockedHint() != true
+                    ) exitFullscreen()
                     playerHost.mode == PlayerHost.Mode.EXPANDED -> playerHost.minimize()
                     // The Subscriptions screen's list of every channel is open: back closes it (the page stays).
                     ::subs.isInitialized && subs.onBack() -> Unit
@@ -1359,6 +1361,7 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
     private fun enterPipUi() {
         if (pipUiOn || !::playerHost.isInitialized) return
         registerPipReceiver()
+        fullscreenGestures?.hideLockViews()
         // The upkeep (screen on, play/pause state of the window's button) goes on while the activity is paused.
         keepAwakeHandler.removeCallbacks(keepAwakePoll)
         keepAwakeHandler.post(keepAwakePoll)

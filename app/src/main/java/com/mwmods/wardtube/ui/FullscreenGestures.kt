@@ -14,8 +14,10 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.Window
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.webkit.WebView
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -37,6 +39,9 @@ import kotlin.math.roundToInt
  * page's controls and the second would press its play button, undoing the pause.
  *
  * A swipe or a tap over one of the page's sheets or menus (quality, speed, comments) is left to the page.
+ *
+ * A tap shows a padlock at the right. While locked no touch reaches the page or the gestures; a swipe, a double tap or
+ * Back shows a short message at the top that says how to unlock.
  */
 internal class FullscreenGestures(
     private val container: FrameLayout,
@@ -104,6 +109,19 @@ internal class FullscreenGestures(
 
     private var guide: PlayerGuideView? = null
 
+    // ---- The lock ----
+
+    private var locked = false
+    private var lockButton: ImageButton? = null
+    private var lockHint: TextView? = null
+
+    /** The touch that started on the padlock belongs to it until the finger is lifted. */
+    private var onButton = false
+    private var lockedSwipe = false
+    private var lastTapUp = 0L
+    private val hideLockButton = Runnable { fadeOut(lockButton) }
+    private val hideLockHint = Runnable { fadeOut(lockHint) }
+
     init {
         if (showGuide) {
             val view = PlayerGuideView(context).apply {
@@ -129,6 +147,26 @@ internal class FullscreenGestures(
         // The guide lies over the video and takes the touch itself.
         if (guide != null && ev.actionMasked == MotionEvent.ACTION_DOWN) state = State.PAGE
         if (guide != null) return send(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            onButton = isOnLockButton(ev)
+            if (onButton) {
+                handler.removeCallbacks(hideLockButton)
+                deliverTap()
+            }
+        }
+        if (onButton) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                handler.postDelayed(hideLockButton, LOCK_BUTTON_MS)
+            }
+            return send(ev)
+        }
+        if (locked) return onLockedTouch(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP &&
+            hypot(ev.x - downX, ev.y - downY) <= config.scaledTouchSlop
+        ) {
+            lastTapUp = ev.eventTime
+            showLockButton()
+        }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> return onDown(ev)
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -168,6 +206,128 @@ internal class FullscreenGestures(
             }
         }
         return if (state == State.PAGE || state == State.WATCHING) send(ev) else true
+    }
+
+    /** Locked: every touch stops here. */
+    private fun onLockedTouch(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                lockedSwipe = false
+                showLockButton()
+            }
+            MotionEvent.ACTION_MOVE ->
+                if (!lockedSwipe && hypot(ev.x - downX, ev.y - downY) > config.scaledTouchSlop) {
+                    lockedSwipe = true
+                    showLockedHint()
+                }
+            MotionEvent.ACTION_UP -> if (!lockedSwipe) {
+                if (ev.eventTime - lastTapUp <= ViewConfiguration.getDoubleTapTimeout()) showLockedHint()
+                lastTapUp = ev.eventTime
+            }
+        }
+        return true
+    }
+
+    private fun isOnLockButton(ev: MotionEvent): Boolean {
+        val button = lockButton ?: return false
+        if (button.visibility != View.VISIBLE) return false
+        // A quick second tap on the right side is YouTube's "forward 10 seconds", not a press of the padlock.
+        if (!locked && ev.eventTime - lastTapUp <= ViewConfiguration.getDoubleTapTimeout()) return false
+        return ev.x >= button.left && ev.x <= button.right && ev.y >= button.top && ev.y <= button.bottom
+    }
+
+    private fun showLockButton() {
+        val button = lockButton ?: ImageButton(context).apply {
+            setBackgroundResource(R.drawable.bg_player_circle)
+            val pad = (12 * density).roundToInt()
+            setPadding(pad, pad, pad, pad)
+            val size = (48 * density).roundToInt()
+            val margin = (24 * density).roundToInt()
+            layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER_VERTICAL or Gravity.RIGHT).apply {
+                leftMargin = margin
+                rightMargin = margin
+            }
+            setOnClickListener { setLocked(!locked) }
+            visibility = View.GONE
+            lockButton = this
+        }
+        button.setImageResource(if (locked) R.drawable.ic_lock_24dp else R.drawable.ic_player_lock_open)
+        button.contentDescription = context.getString(if (locked) R.string.playerUnlock else R.string.fullscreenLock)
+        if (button.parent == null) container.addView(button)
+        button.bringToFront()
+        button.animate().cancel()
+        if (button.visibility != View.VISIBLE) {
+            button.alpha = 0f
+            button.visibility = View.VISIBLE
+        }
+        button.animate().alpha(1f).setDuration(FADE_MS).withEndAction(null).start()
+        handler.removeCallbacks(hideLockButton)
+        handler.postDelayed(hideLockButton, LOCK_BUTTON_MS)
+    }
+
+    private fun setLocked(on: Boolean) {
+        locked = on
+        dropWaiting()
+        lastTapUp = 0L
+        handler.removeCallbacks(hideLockHint)
+        fadeOut(lockHint)
+        showLockButton()
+        if (on) showLockedHint()
+    }
+
+    /** True when locked: the message is shown (Back does this instead of leaving full screen). */
+    fun showLockedHint(): Boolean {
+        if (!locked) return false
+        showLockButton()
+        val hint = lockHint ?: TextView(context).apply {
+            setBackgroundResource(R.drawable.bg_player_gesture_label)
+            val side = (20 * density).roundToInt()
+            val top = (10 * density).roundToInt()
+            setPadding(side, top, side, top)
+            compoundDrawablePadding = (10 * density).roundToInt()
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_lock_24dp, 0, 0, 0)
+            gravity = Gravity.CENTER
+            setTextColor(-1)
+            textSize = 14f
+            setText(R.string.fullscreenLockedHint)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            ).apply { setMargins(side, side, side, 0) }
+            visibility = View.GONE
+            lockHint = this
+        }
+        if (hint.parent == null) container.addView(hint)
+        hint.bringToFront()
+        hint.animate().cancel()
+        if (hint.visibility != View.VISIBLE) {
+            hint.alpha = 0f
+            hint.translationY = -24 * density
+            hint.visibility = View.VISIBLE
+        }
+        hint.animate().alpha(1f).translationY(0f).setDuration(FADE_MS)
+            .setInterpolator(DecelerateInterpolator()).withEndAction(null).start()
+        handler.removeCallbacks(hideLockHint)
+        handler.postDelayed(hideLockHint, LOCK_HINT_MS)
+        return true
+    }
+
+    private fun fadeOut(view: View?) {
+        if (view == null || view.visibility != View.VISIBLE) return
+        view.animate().cancel()
+        view.animate().alpha(0f).setDuration(FADE_MS).withEndAction { view.visibility = View.GONE }.start()
+    }
+
+    /** The small window has room for the video only. */
+    fun hideLockViews() {
+        handler.removeCallbacks(hideLockButton)
+        handler.removeCallbacks(hideLockHint)
+        for (view in listOfNotNull(lockButton, lockHint)) {
+            view.animate().cancel()
+            view.visibility = View.GONE
+        }
     }
 
     private fun onDown(ev: MotionEvent): Boolean {
@@ -403,6 +563,10 @@ internal class FullscreenGestures(
         guide = null
         levelHud?.let { container.removeView(it) }
         playHud?.let { container.removeView(it) }
+        hideLockViews()
+        lockButton?.let { container.removeView(it) }
+        lockHint?.let { container.removeView(it) }
+        locked = false
         if (brightness >= 0f) applyBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
         state = State.PAGE
     }
@@ -412,6 +576,9 @@ internal class FullscreenGestures(
         const val FULL_RANGE_PART = 0.7f
         const val MIN_BRIGHTNESS = 0.01f
         const val HUD_MS = 650L
+        const val FADE_MS = 200L
+        const val LOCK_BUTTON_MS = 3000L
+        const val LOCK_HINT_MS = 2500L
 
         /** 1 when a sheet or menu of the page is open, or the point (shares of the screen) is on one. */
         val ON_SHEET = """

@@ -486,6 +486,8 @@
     <!-- The unit after the number on the player's double-tap label: "+10 s" -->
     <string name="playerSecondsShort">s</string>
     <!-- The line of the gestures' guide -->
+    <string name="fullscreenLock">Lock gestures</string>
+    <string name="fullscreenLockedHint">Gestures are locked. Unlock to use them again</string>
     <string name="playerGuideHint">Double tap the middle to pause or play, the sides to move 10 seconds. Swipe up or down at the left for brightness, at the right for volume, and down in the middle to leave.</string>
     <string name="guideBrightness">Swipe up / down\nBrightness</string>
     <string name="guideVolume">Swipe up / down\nVolume</string>

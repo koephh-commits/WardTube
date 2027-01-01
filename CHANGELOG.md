@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.230
+- New: a padlock in YouTube's full screen locks gestures and touches; a swipe, double tap or Back says how to unlock.
+- **Not compiled or tried on a phone here.**
+
 ## 2.6.229
 - New: a swipe down in the middle third leaves full screen (YouTube's video) or closes the player (a Library video);
   brightness and volume swipes are now on the left and right thirds only (songs unchanged).
