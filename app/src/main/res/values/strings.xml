@@ -486,7 +486,7 @@
     <!-- The unit after the number on the player's double-tap label: "+10 s" -->
     <string name="playerSecondsShort">s</string>
     <!-- The line of the gestures' guide -->
-    <string name="playerGuideHint">Double tap: middle to pause, sides for 10 seconds</string>
+    <string name="playerGuideHint">Double tap: middle to pause, right to go forward and left to go back 10 seconds</string>
 
     <!-- Built-in player: the queue sheet (QueueSheet) and the audio-only switch -->
     <string name="playerQueue">Queue</string>

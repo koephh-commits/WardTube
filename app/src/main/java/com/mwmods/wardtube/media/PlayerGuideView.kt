@@ -48,6 +48,9 @@ class PlayerGuideView @JvmOverloads constructor(
 
     private var hint: StaticLayout? = null
 
+    /** The guide over YouTube's full-screen video: no sideways swipe there, so the middle shows the double tap's pause. */
+    var overPage = false
+
     init {
         isClickable = true
         setBackgroundColor(0xB3000000.toInt())
@@ -78,15 +81,19 @@ class PlayerGuideView @JvmOverloads constructor(
         icon(canvas, R.drawable.ic_player_brightness, left + 44f * d, cy, 52f * d)
         icon(canvas, R.drawable.ic_player_volume, right - 44f * d, cy, 52f * d)
 
-        // The middle: the position.
-        icon(canvas, R.drawable.ic_player_forward, cx, cy - 56f * d, 72f * d)
-        canvas.drawText("2:05 / 10:35", cx, cy + 14f * d, timePaint)
-        val half = minOf(w * 0.2f, 130f * d)
+        // The middle: the position, or over YouTube's video the pause of a double tap.
         val y = cy + 38f * d
-        canvas.drawLine(cx - half, y, cx + half, y, line)
-        head(canvas, cx - half, y, 1f, 0f)
-        head(canvas, cx + half, y, -1f, 0f)
-        icon(canvas, R.drawable.ic_player_hand, cx, y + 34f * d, 58f * d)
+        if (overPage) {
+            icon(canvas, R.drawable.ic_player_pause, cx, cy - 20f * d, 72f * d)
+        } else {
+            icon(canvas, R.drawable.ic_player_forward, cx, cy - 56f * d, 72f * d)
+            canvas.drawText("2:05 / 10:35", cx, cy + 14f * d, timePaint)
+            val half = minOf(w * 0.2f, 130f * d)
+            canvas.drawLine(cx - half, y, cx + half, y, line)
+            head(canvas, cx - half, y, 1f, 0f)
+            head(canvas, cx + half, y, -1f, 0f)
+            icon(canvas, R.drawable.ic_player_hand, cx, y + 34f * d, 58f * d)
+        }
 
         icon(canvas, R.drawable.ic_close_24dp, w - 44f * d, 52f * d, 40f * d)
 

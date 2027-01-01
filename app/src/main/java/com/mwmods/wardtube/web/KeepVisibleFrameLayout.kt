@@ -5,6 +5,7 @@ package com.mwmods.wardtube.web
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 
@@ -24,6 +25,14 @@ class KeepVisibleFrameLayout @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     var keepVisible: Boolean = false
+
+    /** While a video is full screen: takes each touch first and decides what of it reaches the video. */
+    var touchFilter: ((MotionEvent) -> Boolean)? = null
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = touchFilter?.invoke(ev) ?: passTouch(ev)
+
+    /** The dispatch without the filter. */
+    fun passTouch(ev: MotionEvent): Boolean = super.dispatchTouchEvent(ev)
 
     override fun dispatchWindowVisibilityChanged(visibility: Int) {
         super.dispatchWindowVisibilityChanged(if (keepVisible) View.VISIBLE else visibility)

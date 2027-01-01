@@ -43,6 +43,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(PLAYER_GUIDE_SHOWN, false)
         set(value) = sp.edit { putBoolean(PLAYER_GUIDE_SHOWN, value) }
 
+    /** The same guide over YouTube's full-screen video was closed once. */
+    var fullscreenGuideShown: Boolean
+        get() = sp.getBoolean(FULLSCREEN_GUIDE_SHOWN, false)
+        set(value) = sp.edit { putBoolean(FULLSCREEN_GUIDE_SHOWN, value) }
+
     /**
      * Ask YouTube for H.264 video (and AAC sound) only, by telling its pages the device cannot play VP9 / AV1 / WebM
      * (the "Prefer H.264" part of assets/wardtube/wardtube.js). Hardware decoders handle H.264 for little power, so the
@@ -207,6 +212,7 @@ class Prefs(context: Context) {
         private const val PIP_AUTO = "pipAuto"
         private const val PREFER_H264 = "preferH264"
         private const val PLAYER_GUIDE_SHOWN = "playerGuideShown"
+        private const val FULLSCREEN_GUIDE_SHOWN = "fullscreenGuideShown"
         private const val PLAYER_CHOICE = "libraryPlayerChoice"
         private const val COOKIES = "cookiesEnabled"
         private const val AD_BLOCK = "adBlockEnabled"

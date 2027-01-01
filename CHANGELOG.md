@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.6.228
+- Fixed: the gesture guide now says which side goes forward and which goes back.
+- **Not compiled or tried on a phone here.**
+
+## 2.6.227
+- New: a guide to the gestures the first time a YouTube video goes full screen; a tap or Back closes it.
+- **Not compiled or tried on a phone here.**
+
+## 2.6.226
+- New: gestures on YouTube's full-screen video, as in the Library's player: swipe up / down for brightness (left half) and
+  volume (right half), double tap in the middle to pause / play.
+- **Not compiled or tried on a phone here.**
+
 ## 2.6.225
 - Improved: the picture size button: best fit, fill, fill screen; its icon follows the choice and the name shows in the middle.
 - **Not compiled or tried on a phone here.**

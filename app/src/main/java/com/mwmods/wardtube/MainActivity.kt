@@ -72,6 +72,7 @@ import com.mwmods.wardtube.player.PlayerController
 import com.mwmods.wardtube.player.PlayerHost
 import com.mwmods.wardtube.player.SleepTimer
 import com.mwmods.wardtube.subs.SubsController
+import com.mwmods.wardtube.ui.FullscreenGestures
 import com.mwmods.wardtube.ui.DownloadGuideDialog
 import com.mwmods.wardtube.ui.MenuController
 import com.mwmods.wardtube.ui.PullRefreshLayout
@@ -343,7 +344,7 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
             override fun handleOnBackPressed() {
                 when {
                     sideMenu.isOpen() -> sideMenu.back()
-                    isFullscreen -> exitFullscreen()
+                    isFullscreen -> if (fullscreenGestures?.closeGuide() != true) exitFullscreen()
                     playerHost.mode == PlayerHost.Mode.EXPANDED -> playerHost.minimize()
                     // The Subscriptions screen's list of every channel is open: back closes it (the page stays).
                     ::subs.isInitialized && subs.onBack() -> Unit
@@ -1849,7 +1850,24 @@ class MainActivity : AppCompatActivity(), PageEvents, WardTubeChromeClient.Micro
 
     // ---- Fullscreen video ----
 
+    /** Brightness / volume swipes and the middle double tap over the full-screen video (see FullscreenGestures). */
+    private var fullscreenGestures: FullscreenGestures? = null
+
+    private fun setUpFullscreenGestures(fullscreen: Boolean, target: WebView?) {
+        val container = findViewById<KeepVisibleFrameLayout>(R.id.customViewContainer) ?: return
+        fullscreenGestures?.stop()
+        fullscreenGestures = null
+        container.touchFilter = null
+        if (!fullscreen) return
+        val gestures = FullscreenGestures(
+            container, window, { target }, container::passTouch, showGuide = !prefs.fullscreenGuideShown,
+        ) { prefs.fullscreenGuideShown = true }
+        fullscreenGestures = gestures
+        container.touchFilter = gestures::onTouch
+    }
+
     private fun handleFullscreen(fullscreen: Boolean, target: WebView?) {
+        setUpFullscreenGestures(fullscreen, target)
         if (fullscreen && ::sideMenu.isInitialized) sideMenu.close(animate = false) // the drawer is not inside appWindow
         appWindow.visibility = if (fullscreen) View.GONE else View.VISIBLE
         val controller = WindowCompat.getInsetsController(window, window.decorView)

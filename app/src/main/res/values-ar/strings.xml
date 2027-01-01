@@ -492,7 +492,7 @@
     <!-- الوحدة بعد الرقم على ملصق النقر المزدوج في المشغّل: «+10 ث» -->
     <string name="playerSecondsShort">ث</string>
     <!-- The line of the gestures' guide -->
-    <string name="playerGuideHint">انقر مرتين: في المنتصف للإيقاف المؤقت، وعلى الجانبين للتقديم 10 ثوانٍ</string>
+    <string name="playerGuideHint">انقر مرتين: في المنتصف للإيقاف المؤقت، وعلى اليمين للتقديم وعلى اليسار للترجيع 10 ثوانٍ</string>
 
     <!-- المشغّل المدمج: قائمة الانتظار (QueueSheet) وزر الصوت فقط -->
     <string name="playerQueue">قائمة الانتظار</string>
